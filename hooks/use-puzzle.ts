@@ -35,6 +35,10 @@ export function usePuzzle(date: string) {
   const view = useRef<PuzzleResponse | undefined>(undefined);
   const writes = useRef(0);
   const stale = useRef(false);
+  // Last generation the server is still known to be at. A clear bumps the
+  // local snapshot before its request, so a word typed after that bump must
+  // fall back here when the clear never lands.
+  const knownGeneration = useRef(-1);
   const tail = useRef<Promise<unknown>>(Promise.resolve());
   const savingCount = useRef(0);
 
@@ -62,6 +66,9 @@ export function usePuzzle(date: string) {
   useEffect(() => {
     if (writes.current === 0) {
       view.current = data;
+      knownGeneration.current = data?.puzzle
+        ? (data.puzzle.generation ?? 0)
+        : -1;
     }
   }, [data]);
   const dates = datesData?.dates ?? [];
@@ -141,6 +148,24 @@ export function usePuzzle(date: string) {
     }
   }, []);
 
+  const generationToSend = useCallback((captured: number): number => {
+    const known = knownGeneration.current;
+    if (known < 0) {
+      return captured;
+    }
+    return Math.min(captured, known);
+  }, []);
+
+  const noteClearRejected = useCallback((attempted: number) => {
+    const ceiling = knownGeneration.current;
+    const next = ceiling < 0 ? attempted : Math.min(attempted, ceiling);
+    knownGeneration.current = next;
+    const current = view.current?.puzzle;
+    if (current && (current.generation ?? 0) > next) {
+      view.current = { puzzle: { ...current, generation: next } };
+    }
+  }, []);
+
   const settle = useCallback(async () => {
     writes.current -= 1;
     if (writes.current === 0 && stale.current) {
@@ -215,12 +240,20 @@ export function usePuzzle(date: string) {
       view.current = next;
       writes.current += 1;
       const persisted = enqueue(async () => {
+        const serverGeneration = generationToSend(generation);
         try {
-          const result = await setWordAction(date, slotId, cleaned, generation);
+          const result = await setWordAction(
+            date,
+            slotId,
+            cleaned,
+            serverGeneration
+          );
           if (!result.applied) {
             stale.current = true;
             return;
           }
+          knownGeneration.current =
+            result.puzzle?.generation ?? serverGeneration;
           if (writes.current === 1 && result.puzzle) {
             view.current = { puzzle: result.puzzle };
             await mutate(view.current, { revalidate: false });
@@ -238,7 +271,7 @@ export function usePuzzle(date: string) {
         await settle();
       }
     },
-    [data, date, enqueue, mutate, settle, updateCompletion]
+    [data, date, enqueue, generationToSend, mutate, settle, updateCompletion]
   );
 
   // Remove the current puzzle and return to the loader.
@@ -279,20 +312,24 @@ export function usePuzzle(date: string) {
       view.current = next;
       writes.current += 1;
       const persisted = enqueue(async () => {
+        const serverGeneration = generationToSend(generation);
         try {
           const result = slotIds
-            ? await clearWordsForSlotsAction(date, slotIds, generation)
-            : await clearAllWordsAction(date, generation);
+            ? await clearWordsForSlotsAction(date, slotIds, serverGeneration)
+            : await clearAllWordsAction(date, serverGeneration);
           if (!result.applied) {
+            noteClearRejected(generation);
             stale.current = true;
             return;
           }
+          knownGeneration.current = result.puzzle?.generation ?? generation + 1;
           if (writes.current === 1 && result.puzzle) {
             view.current = { puzzle: result.puzzle };
             await mutate(view.current, { revalidate: false });
           }
           await updateCompletion(view.current);
         } catch (error) {
+          noteClearRejected(generation);
           stale.current = true;
           throw error;
         }
@@ -304,7 +341,16 @@ export function usePuzzle(date: string) {
         await settle();
       }
     },
-    [data, date, enqueue, mutate, settle, updateCompletion]
+    [
+      data,
+      date,
+      enqueue,
+      generationToSend,
+      mutate,
+      noteClearRejected,
+      settle,
+      updateCompletion,
+    ]
   );
 
   const isSample = isSampleId(date);

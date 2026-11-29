@@ -189,4 +189,93 @@ describe("usePuzzle overlapping word entry", () => {
     expect(words).toEqual({ "DON-0": "DONUT" });
     root.unmount();
   });
+
+  it("drops a word typed before a clear once the clear lands", async () => {
+    const container = document.createElement("div");
+    const root = createRoot(container);
+    function Probe() {
+      const next = usePuzzle("2024-01-01");
+      useEffect(() => {
+        api = next;
+      });
+      return null;
+    }
+
+    await act(() => {
+      root.render(
+        <SWRConfig value={{ dedupingInterval: 0, provider: () => new Map() }}>
+          <Probe />
+        </SWRConfig>
+      );
+    });
+    await act(async () => {
+      await vi.waitFor(() => {
+        if (!api?.puzzle) {
+          throw new Error("puzzle still loading");
+        }
+      });
+    });
+
+    await act(async () => {
+      const typed = api?.setWord("DON-0", "DONUT");
+      const cleared = api?.clearWords();
+      await typed;
+      await cleared;
+    });
+
+    expect(api?.puzzle?.hints.find((slot) => slot.id === "DON-0")?.word).toBe(
+      null
+    );
+    expect(words).toEqual({});
+    root.unmount();
+  });
+
+  it("keeps a word entered after a clear that never reaches Redis", async () => {
+    clearAllWordsAction.mockImplementation(async () => {
+      await new Promise((resolve) => {
+        setTimeout(resolve, 10);
+      });
+      return { applied: false };
+    });
+    const container = document.createElement("div");
+    const root = createRoot(container);
+    function Probe() {
+      const next = usePuzzle("2024-01-01");
+      useEffect(() => {
+        api = next;
+      });
+      return null;
+    }
+
+    await act(() => {
+      root.render(
+        <SWRConfig value={{ dedupingInterval: 0, provider: () => new Map() }}>
+          <Probe />
+        </SWRConfig>
+      );
+    });
+    await act(async () => {
+      await vi.waitFor(() => {
+        if (!api?.puzzle) {
+          throw new Error("puzzle still loading");
+        }
+      });
+    });
+
+    await act(async () => {
+      await Promise.all([api?.clearWords(), api?.setWord("DON-0", "DONUT")]);
+    });
+
+    expect(api?.puzzle?.hints.find((slot) => slot.id === "DON-0")?.word).toBe(
+      "DONUT"
+    );
+    expect(words).toEqual({ "DON-0": "DONUT" });
+    expect(setWordAction).toHaveBeenCalledWith(
+      "2024-01-01",
+      "DON-0",
+      "DONUT",
+      0
+    );
+    root.unmount();
+  });
 });
