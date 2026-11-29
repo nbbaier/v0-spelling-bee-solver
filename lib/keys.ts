@@ -4,6 +4,7 @@
  * - `sbs:<ID>:matrix` — JSON matrix payload
  * - `sbs:<ID>:prefixes` — JSON hint slots
  * - `sbs:<ID>:words` — hash of slotId → word
+ * - `sbs:<ID>:gen` — generation of the word hash; clears and deletes advance it
  * - `sbs:dates` — set of real puzzle dates (sample is never added)
  */
 
@@ -15,6 +16,7 @@ export const SAMPLE_ID = "sample";
 /** Redis key builders for puzzle data and the date index. */
 export const keys = {
   dates: () => "sbs:dates",
+  generation: (id: string) => `sbs:${id}:gen`,
   matrix: (id: string) => `sbs:${id}:matrix`,
   prefixes: (id: string) => `sbs:${id}:prefixes`,
   words: (id: string) => `sbs:${id}:words`,
