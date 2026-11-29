@@ -278,4 +278,79 @@ describe("usePuzzle overlapping word entry", () => {
     );
     root.unmount();
   });
+
+  it("does not leave another date's calendar complete after a word write fails", async () => {
+    let calls = 0;
+    setWordAction.mockImplementation(
+      async (_date: unknown, slotId: string, word: string | null) => {
+        await new Promise((resolve) => {
+          setTimeout(resolve, 10);
+        });
+        calls += 1;
+        if (calls === 2) {
+          return { applied: false };
+        }
+        if (word) {
+          words[slotId] = word;
+        }
+        return { applied: true, puzzle: { ...puzzleWith(words), generation } };
+      }
+    );
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) => {
+        if (String(url).includes("/dates")) {
+          return Response.json({
+            completedDates: [],
+            dates: ["2024-01-01", "2024-01-02"],
+          });
+        }
+        if (String(url).includes("2024-01-02")) {
+          return Response.json({ puzzle: null });
+        }
+        return Response.json({
+          puzzle: { ...puzzleWith(words), generation },
+        });
+      })
+    );
+    const container = document.createElement("div");
+    const root = createRoot(container);
+    const calendarApi: { current: ReturnType<typeof usePuzzle> | null } = {
+      current: null,
+    };
+    function Probe() {
+      const next = usePuzzle("2024-01-01");
+      const calendar = usePuzzle("2024-01-02");
+      useEffect(() => {
+        api = next;
+        calendarApi.current = calendar;
+      });
+      return null;
+    }
+
+    await act(() => {
+      root.render(
+        <SWRConfig value={{ dedupingInterval: 0, provider: () => new Map() }}>
+          <Probe />
+        </SWRConfig>
+      );
+    });
+    await act(async () => {
+      await vi.waitFor(() => {
+        if (!(api?.puzzle && calendarApi.current?.datesReady)) {
+          throw new Error("puzzle still loading");
+        }
+      });
+    });
+
+    await act(async () => {
+      await Promise.all([
+        api?.setWord("DON-0", "DONUT"),
+        api?.setWord("DOO-0", "DOOM"),
+      ]);
+    });
+
+    expect(calendarApi.current?.completedDates).not.toContain("2024-01-01");
+    root.unmount();
+  });
 });

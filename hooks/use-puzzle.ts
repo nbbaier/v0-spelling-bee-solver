@@ -172,8 +172,12 @@ export function usePuzzle(date: string) {
       stale.current = false;
       const fresh = await mutate();
       view.current = fresh;
+      if (fresh?.puzzle) {
+        knownGeneration.current = fresh.puzzle.generation ?? 0;
+      }
+      await updateCompletion(fresh);
     }
-  }, [mutate]);
+  }, [mutate, updateCompletion]);
 
   // Create/replace the puzzle for the current date (or an explicit id, e.g. "sample").
   // The cache is the puzzle read back after the write, including any words the
@@ -258,7 +262,9 @@ export function usePuzzle(date: string) {
             view.current = { puzzle: result.puzzle };
             await mutate(view.current, { revalidate: false });
           }
-          await updateCompletion(view.current);
+          await updateCompletion(
+            result.puzzle ? { puzzle: result.puzzle } : undefined
+          );
         } catch (error) {
           stale.current = true;
           throw error;
@@ -327,7 +333,9 @@ export function usePuzzle(date: string) {
             view.current = { puzzle: result.puzzle };
             await mutate(view.current, { revalidate: false });
           }
-          await updateCompletion(view.current);
+          await updateCompletion(
+            result.puzzle ? { puzzle: result.puzzle } : undefined
+          );
         } catch (error) {
           noteClearRejected(generation);
           stale.current = true;

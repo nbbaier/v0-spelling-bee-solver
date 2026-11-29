@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { seedLetterSet, visibleCenterLetter } from "./setup-state";
+import {
+  centerLetterChoices,
+  dateSelectAction,
+  seedLetterSet,
+  visibleCenterLetter,
+} from "./setup-state";
 
 describe("seedLetterSet", () => {
   it("seeds an empty field from the pasted grid once", () => {
@@ -18,6 +23,31 @@ describe("seedLetterSet", () => {
     const kept = seedLetterSet("DONUTXY", "DOR", "");
 
     expect(kept.letterSet).toBe("DONUTXY");
+  });
+});
+
+describe("centerLetterChoices", () => {
+  it("offers only start letters until the letter set is complete", () => {
+    expect(centerLetterChoices("DX", ["D"], false)).toEqual(["D"]);
+    expect(centerLetterChoices("DONUTXY", ["D"], true)).toEqual([
+      "D",
+      "O",
+      "N",
+      "U",
+      "T",
+      "X",
+      "Y",
+    ]);
+  });
+});
+
+describe("dateSelectAction", () => {
+  it("fetches a listed date when the body is missing", () => {
+    expect(dateSelectAction("2024-01-01", ["2024-01-01"], true)).toBe("fetch");
+    expect(dateSelectAction("2024-01-01", ["2024-01-01"], false)).toBe(
+      "navigate"
+    );
+    expect(dateSelectAction("2024-01-02", ["2024-01-01"], false)).toBe("fetch");
   });
 });
 

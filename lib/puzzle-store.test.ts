@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { StoredMatrix } from "./assemble-puzzle";
-import { keys } from "./keys";
 import { listPuzzleDates, savePuzzle } from "./puzzle-store";
 import { redis } from "./redis";
 import type { HintSlot, MatrixData } from "./types";
@@ -21,6 +20,22 @@ const PREFIXES: HintSlot[] = [
   { id: "DOO-1", prefix: "DOO", word: null },
 ];
 
+function snapshotFor(
+  words: Record<string, string>,
+  prefixes: HintSlot[] = PREFIXES,
+  matrix: StoredMatrix | null = MATRIX
+) {
+  if (!matrix) {
+    return "null";
+  }
+  return {
+    generation: "0",
+    matrix,
+    prefixes,
+    words,
+  };
+}
+
 describe("listPuzzleDates", () => {
   beforeEach(() => {
     vi.resetAllMocks();
@@ -28,16 +43,17 @@ describe("listPuzzleDates", () => {
 
   it("includes completion for saved puzzles in newest-first order", async () => {
     vi.mocked(redis.smembers).mockResolvedValue(["2024-01-01", "2024-01-02"]);
-    vi.mocked(redis.get).mockImplementation((key) =>
-      Promise.resolve(key.endsWith(":matrix") ? MATRIX : PREFIXES)
-    );
-    vi.mocked(redis.hgetall).mockImplementation((key) =>
-      Promise.resolve(
-        key === keys.words("2024-01-01")
-          ? { "DOO-0": "DOOR", "DOO-1": "DOOM" }
-          : { "DOO-0": "DOOR" }
-      )
-    );
+    vi.mocked(redis.eval).mockImplementation((_script, redisKeys) => {
+      const [matrixKey] = redisKeys as string[];
+      const [, date] = matrixKey.split(":");
+      return Promise.resolve(
+        snapshotFor(
+          date === "2024-01-01"
+            ? { "DOO-0": "DOOR", "DOO-1": "DOOM" }
+            : { "DOO-0": "DOOR" }
+        )
+      );
+    });
 
     await expect(listPuzzleDates()).resolves.toEqual({
       completedDates: ["2024-01-01"],
@@ -47,39 +63,38 @@ describe("listPuzzleDates", () => {
 
   it("ignores blank words and words for slots outside the current definition", async () => {
     vi.mocked(redis.smembers).mockResolvedValue(["2024-01-01"]);
-    vi.mocked(redis.get).mockImplementation((key) =>
-      Promise.resolve(key.endsWith(":matrix") ? MATRIX : PREFIXES)
+    vi.mocked(redis.eval).mockResolvedValue(
+      snapshotFor({
+        "DOO-0": "DOOR",
+        "DOO-1": "   ",
+        "OLD-0": "DOOM",
+      })
     );
-    vi.mocked(redis.hgetall).mockResolvedValue({
-      "DOO-0": "DOOR",
-      "DOO-1": "   ",
-      "OLD-0": "DOOM",
-    });
 
     expect((await listPuzzleDates()).completedDates).toEqual([]);
   });
 
   it("uses the matrix total when a scrape has fewer hint slots than answers", async () => {
     vi.mocked(redis.smembers).mockResolvedValue(["2024-01-01"]);
-    vi.mocked(redis.get).mockImplementation((key) =>
-      Promise.resolve(key.endsWith(":matrix") ? MATRIX : PREFIXES.slice(0, 1))
+    vi.mocked(redis.eval).mockResolvedValue(
+      snapshotFor({ "DOO-0": "DOOR" }, PREFIXES.slice(0, 1))
     );
-    vi.mocked(redis.hgetall).mockResolvedValue({ "DOO-0": "DOOR" });
 
     expect((await listPuzzleDates()).completedDates).toEqual([]);
   });
 
   it("does not mark missing or empty definitions complete", async () => {
     vi.mocked(redis.smembers).mockResolvedValue(["2024-01-01", "2024-01-02"]);
-    vi.mocked(redis.get).mockImplementation((key) => {
-      if (key === keys.matrix("2024-01-01")) {
-        return Promise.resolve(null);
+    vi.mocked(redis.eval).mockImplementation((_script, redisKeys) => {
+      const [matrixKey] = redisKeys as string[];
+      const [, date] = matrixKey.split(":");
+      if (date === "2024-01-01") {
+        return Promise.resolve("null");
       }
       return Promise.resolve(
-        key.endsWith(":matrix") ? { ...MATRIX, grid: {} } : PREFIXES
+        snapshotFor({}, PREFIXES, { ...MATRIX, grid: {} })
       );
     });
-    vi.mocked(redis.hgetall).mockResolvedValue(null);
 
     expect((await listPuzzleDates()).completedDates).toEqual([]);
   });
@@ -91,7 +106,7 @@ describe("listPuzzleDates", () => {
       completedDates: [],
       dates: [],
     });
-    expect(redis.get).not.toHaveBeenCalled();
+    expect(redis.eval).not.toHaveBeenCalled();
   });
 });
 
@@ -126,16 +141,30 @@ describe("savePuzzle", () => {
       }
       return Promise.resolve(null);
     });
-    vi.mocked(redis.hgetall).mockResolvedValue({ "DON-0": "DONUT" });
-    vi.mocked(redis.eval).mockResolvedValue(1);
+    vi.mocked(redis.eval).mockImplementation((script) => {
+      if (String(script).includes("HGETALL")) {
+        return Promise.resolve({
+          generation: 1,
+          matrix: { ...SAVE_MATRIX, centerLetter: "O" },
+          prefixes: [
+            { id: "DOO-1", prefix: "DOO", word: null },
+            { id: "DON-0", prefix: "DON", word: null },
+          ],
+          words: { "DON-0": "DONUT" },
+        });
+      }
+      return Promise.resolve(1);
+    });
 
     const saved = await savePuzzle("2024-01-01", SAVE_MATRIX, [
       { id: "DOO-9", prefix: "DOO", word: null },
       { id: "DON-9", prefix: "DON", word: null },
     ]);
 
-    expect(redis.eval).toHaveBeenCalledTimes(1);
-    const args = vi.mocked(redis.eval).mock.calls[0]?.[2] as string[];
+    const saveCall = vi
+      .mocked(redis.eval)
+      .mock.calls.find((call) => !String(call[0]).includes("HGETALL"));
+    const args = saveCall?.[2] as string[];
     expect(args[0]).toContain('"centerLetter":null');
     expect(args[1]).toContain("DOO-1");
     expect(args[1]).toContain("DON-0");

@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   CLEAR_WORDS_SCRIPT,
   DELETE_PUZZLE_SCRIPT,
+  READ_PUZZLE_SCRIPT,
   SAVE_PUZZLE_SCRIPT,
   SET_WORD_SCRIPT,
 } from "./puzzle-store";
@@ -152,7 +153,25 @@ describe.skipIf(!hasRedis)("puzzle progress scripts", () => {
     ).toBe("0");
     expect(redisCli(port, ["EXISTS", keys[0]])).toBe("0");
     expect(redisCli(port, ["EXISTS", keys[2]])).toBe("0");
+    expect(redisCli(port, ["GET", keys[3]])).toBe("1");
     expect(redisCli(port, ["SISMEMBER", keys[4], "2024-01-01"])).toBe("0");
+
+    expect(
+      evalScript(port, dir, SAVE_PUZZLE_SCRIPT, keys, [
+        matrix,
+        prefixes,
+        "",
+        "2024-01-01",
+        "",
+      ])
+    ).toBe("1");
+    expect(redisCli(port, ["GET", keys[3]])).toBe("2");
+    expect(
+      evalScript(port, dir, SET_WORD_SCRIPT, keys, ["1", "DON-0", "DONUT"])
+    ).toBe("0");
+    expect(
+      evalScript(port, dir, SET_WORD_SCRIPT, keys, ["2", "DON-0", "DONUT"])
+    ).toBe("1");
   });
 
   it("keeps a word on a slot the new definition still has and deletes the rest", () => {
@@ -178,5 +197,29 @@ describe.skipIf(!hasRedis)("puzzle progress scripts", () => {
     ).toBe("1");
     expect(redisCli(port, ["HGET", keys[2], "DON-0"])).toBe("DONUT");
     expect(redisCli(port, ["HGET", keys[2], "DOO-0"])).toBe("");
+  });
+
+  it("reads words and generation from the same moment", () => {
+    redisCli(port, ["FLUSHDB"]);
+    evalScript(port, dir, SAVE_PUZZLE_SCRIPT, keys, [
+      matrix,
+      prefixes,
+      "",
+      "2024-01-01",
+      "",
+    ]);
+    evalScript(port, dir, SET_WORD_SCRIPT, keys, ["1", "DON-0", "DONUT"]);
+    const before = JSON.parse(
+      evalScript(port, dir, READ_PUZZLE_SCRIPT, keys, [])
+    );
+    expect(before.words["DON-0"]).toBe("DONUT");
+    expect(before.generation).toBe("1");
+
+    evalScript(port, dir, CLEAR_WORDS_SCRIPT, keys, ["1"]);
+    const after = JSON.parse(
+      evalScript(port, dir, READ_PUZZLE_SCRIPT, keys, [])
+    );
+    expect(after.words["DON-0"]).toBeUndefined();
+    expect(after.generation).toBe("2");
   });
 });

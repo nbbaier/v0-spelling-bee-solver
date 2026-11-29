@@ -17,6 +17,34 @@ export function seedLetterSet(
   };
 }
 
+/**
+ * Center-letter pills. A complete letter set is the puzzle's letters. Until
+ * then the pills are the grid's start letters, which is what an incomplete
+ * set is saved as.
+ */
+export function centerLetterChoices(
+  letterSet: string,
+  startLetters: readonly string[],
+  complete: boolean
+): string[] {
+  if (complete && letterSet.length > 0) {
+    return letterSet.split("");
+  }
+  return [...startLetters];
+}
+
+/** A saved date is opened. Recovery of a missing body always fetches. */
+export function dateSelectAction(
+  date: string,
+  dates: readonly string[],
+  recoverMissing: boolean
+): "fetch" | "navigate" {
+  if (recoverMissing || !dates.includes(date)) {
+    return "fetch";
+  }
+  return "navigate";
+}
+
 /** The center letter shown and saved. A letter outside the current options is unset. */
 export function visibleCenterLetter(
   center: string | null,

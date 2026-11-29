@@ -61,11 +61,36 @@ redis.call('INCR', KEYS[4])
 return 1
 `;
 
-/** Removes the definition, entered words, generation, and (when asked) the date index. */
+/**
+ * Removes the definition, entered words, and (when asked) the date index.
+ * The generation key stays, so the next save advances past any generation
+ * an older tab still holds.
+ */
 export const DELETE_PUZZLE_SCRIPT = `
-redis.call('DEL', KEYS[1], KEYS[2], KEYS[3], KEYS[4])
+redis.call('DEL', KEYS[1], KEYS[2], KEYS[3])
 if ARGV[1] ~= '' then redis.call('SREM', KEYS[5], ARGV[1]) end
 return 1
+`;
+
+/** Reads the definition, entered words, and generation in one step. */
+export const READ_PUZZLE_SCRIPT = `
+local matrix = redis.call('GET', KEYS[1])
+local prefixes = redis.call('GET', KEYS[2])
+if (not matrix) or (not prefixes) then
+  return 'null'
+end
+local flat = redis.call('HGETALL', KEYS[3])
+local words = {}
+for index = 1, #flat, 2 do
+  words[flat[index]] = flat[index + 1]
+end
+local gen = redis.call('GET', KEYS[4])
+return cjson.encode({
+  matrix = cjson.decode(matrix),
+  prefixes = cjson.decode(prefixes),
+  words = words,
+  generation = gen or '0'
+})
 `;
 
 /**
@@ -102,6 +127,27 @@ function writeLanded(value: unknown): boolean {
   return value === 1 || value === "1";
 }
 
+interface PuzzleSnapshot {
+  generation?: unknown;
+  matrix?: StoredMatrix | null;
+  prefixes?: HintSlot[] | null;
+  words?: Record<string, string> | null;
+}
+
+function readSnapshot(value: unknown): PuzzleSnapshot | null {
+  let parsed: unknown = value;
+  if (typeof value === "string") {
+    if (value === "null" || value.length === 0) {
+      return null;
+    }
+    parsed = JSON.parse(value) as unknown;
+  }
+  if (!parsed || typeof parsed !== "object") {
+    return null;
+  }
+  return parsed as PuzzleSnapshot;
+}
+
 /**
  * Loads matrix, prefix slots, and entered words for `date`.
  *
@@ -109,20 +155,25 @@ function writeLanded(value: unknown): boolean {
  * of `startLetters`) still assemble. Returns `null` if matrix or prefixes are missing.
  */
 export async function getPuzzle(date: string): Promise<Puzzle | null> {
-  const [matrix, prefixes, words, generation] = await Promise.all([
-    redis.get<StoredMatrix>(keys.matrix(date)),
-    redis.get<HintSlot[]>(keys.prefixes(date)),
-    redis.hgetall<Record<string, string>>(keys.words(date)),
-    redis.get<unknown>(keys.generation(date)),
-  ]);
-
-  if (!(matrix && prefixes)) {
+  const snapshot = readSnapshot(
+    await redis.eval<string[], unknown>(
+      READ_PUZZLE_SCRIPT,
+      progressKeys(date),
+      []
+    )
+  );
+  if (!(snapshot?.matrix && snapshot.prefixes)) {
     return null;
   }
 
   return {
-    ...assemblePuzzle(date, matrix, prefixes, words),
-    generation: parseGeneration(generation),
+    ...assemblePuzzle(
+      date,
+      snapshot.matrix,
+      snapshot.prefixes,
+      snapshot.words ?? null
+    ),
+    generation: parseGeneration(snapshot.generation),
   };
 }
 
