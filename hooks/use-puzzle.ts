@@ -197,6 +197,7 @@ export function usePuzzle(date: string) {
           const response: PuzzleResponse = { puzzle: saved };
           view.current = response;
           if (id === date) {
+            knownGeneration.current = saved.generation ?? 0;
             await mutate(response, { revalidate: false });
           } else {
             // Cross-date save writes the target key directly. The bound mutate

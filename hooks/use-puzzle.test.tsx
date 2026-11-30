@@ -353,4 +353,104 @@ describe("usePuzzle overlapping word entry", () => {
     expect(calendarApi.current?.completedDates).not.toContain("2024-01-01");
     root.unmount();
   });
+
+  it("keeps a word typed after a recreated puzzle appears and before its dates finish refreshing", async () => {
+    generation = 1;
+    const datesGate: {
+      hold: boolean;
+      release: ((response: Response) => void) | null;
+    } = { hold: false, release: null };
+    deletePuzzleAction.mockResolvedValue(undefined);
+    savePuzzleAction.mockImplementation(() => {
+      generation = 2;
+      return { ...puzzleWith({}), generation };
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) => {
+        if (String(url).includes("/dates")) {
+          if (datesGate.hold) {
+            datesGate.hold = false;
+            return new Promise<Response>((resolve) => {
+              datesGate.release = resolve;
+            });
+          }
+          return Response.json({
+            completedDates: [],
+            dates: ["2024-01-01"],
+          });
+        }
+        return Response.json({
+          puzzle: { ...puzzleWith(words), generation },
+        });
+      })
+    );
+    const container = document.createElement("div");
+    const root = createRoot(container);
+    function Probe() {
+      const next = usePuzzle("2024-01-01");
+      useEffect(() => {
+        api = next;
+      });
+      return null;
+    }
+
+    await act(() => {
+      root.render(
+        <SWRConfig value={{ dedupingInterval: 0, provider: () => new Map() }}>
+          <Probe />
+        </SWRConfig>
+      );
+    });
+    await act(async () => {
+      await vi.waitFor(() => {
+        if (api?.puzzle?.generation !== 1) {
+          throw new Error("puzzle still loading");
+        }
+      });
+    });
+    await act(async () => {
+      await api?.deletePuzzle();
+    });
+
+    datesGate.hold = true;
+    const saved = api?.savePuzzle(
+      {
+        centerLetter: BASE.centerLetter,
+        grid: BASE.grid,
+        lengths: BASE.lengths,
+        letterSet: BASE.letterSet,
+        pangramCount: BASE.pangramCount,
+        startLetters: BASE.startLetters,
+      },
+      BASE.hints
+    );
+    await act(async () => {
+      await vi.waitFor(() => {
+        if (!(api?.puzzle?.generation === 2 && datesGate.release)) {
+          throw new Error("recreated puzzle is not visible yet");
+        }
+      });
+    });
+
+    const typed = api?.setWord("DON-0", "DONUT");
+    datesGate.release?.(
+      Response.json({ completedDates: [], dates: ["2024-01-01"] })
+    );
+    await act(async () => {
+      await saved;
+      await typed;
+    });
+
+    expect(setWordAction).toHaveBeenCalledWith(
+      "2024-01-01",
+      "DON-0",
+      "DONUT",
+      2
+    );
+    expect(api?.puzzle?.hints.find((slot) => slot.id === "DON-0")?.word).toBe(
+      "DONUT"
+    );
+    root.unmount();
+  });
 });
