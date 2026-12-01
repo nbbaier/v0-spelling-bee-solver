@@ -23,6 +23,7 @@ import { derive } from "@/lib/derive";
 import { parseLocalDate, SAMPLE_ID, toLocalISO } from "@/lib/keys";
 import { allowedLetters } from "@/lib/letters";
 import { FIRST_PUZZLE_ISO, latestPuzzleDateISO } from "@/lib/puzzle-date";
+import { routeEntryDecision, solverPhase } from "@/lib/solver-phase";
 import type { HintSlot, MatrixData } from "@/lib/types";
 
 interface SolverAppProps {
@@ -55,9 +56,16 @@ export function SolverApp({ date }: SolverAppProps) {
     completedDates,
     datesReady,
     datesError,
+    puzzleError,
     reloadDates,
+    reloadPuzzle,
     clearWords,
   } = usePuzzle(date);
+  const retryLoad = useCallback(() => {
+    reloadPuzzle().catch(() => {
+      // A failed retry leaves the hook in its error phase.
+    });
+  }, [reloadPuzzle]);
   const [autoFetchDate, setAutoFetchDate] = useState<string | null>(null);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const routeEntry = useRef({ date, evaluated: false });
@@ -68,15 +76,22 @@ export function SolverApp({ date }: SolverAppProps) {
     if (routeEntry.current.date !== date) {
       routeEntry.current = { date, evaluated: false };
     }
-    if (!(datesReady && !isLoading) || routeEntry.current.evaluated) {
+    const decision = routeEntryDecision({
+      datesReady,
+      evaluated: routeEntry.current.evaluated,
+      hasPuzzle: Boolean(puzzle),
+      isLoading,
+      isSample,
+      puzzleError,
+    });
+    if (decision === "wait") {
       return;
     }
     routeEntry.current.evaluated = true;
-    if (isSample || dates.includes(date) || puzzle) {
-      return;
+    if (decision === "fetch") {
+      setAutoFetchDate(date);
     }
-    setAutoFetchDate(date);
-  }, [date, dates, datesReady, isLoading, isSample, puzzle]);
+  }, [date, datesReady, isLoading, isSample, puzzle, puzzleError]);
 
   const derived = useMemo(() => (puzzle ? derive(puzzle) : null), [puzzle]);
 
@@ -153,7 +168,11 @@ export function SolverApp({ date }: SolverAppProps) {
     [date, router, savePuzzle]
   );
 
-  const showLoader = !(isLoading || derived);
+  const phase = solverPhase({
+    hasPuzzle: Boolean(puzzle && derived),
+    isLoading,
+    puzzleError,
+  });
 
   // The header date control: a sample badge, an error/retry when the date index
   // failed to load, or the picker (disabled until the index is ready).
@@ -187,7 +206,7 @@ export function SolverApp({ date }: SolverAppProps) {
   };
 
   const renderBody = () => {
-    if (isLoading) {
+    if (phase === "loading") {
       return (
         <div className="py-20 text-center text-muted-foreground text-sm">
           Loading puzzle…
@@ -195,7 +214,20 @@ export function SolverApp({ date }: SolverAppProps) {
       );
     }
 
-    if (showLoader) {
+    if (phase === "error") {
+      return (
+        <div className="space-y-3 py-20 text-center">
+          <p className="text-muted-foreground text-sm">
+            Couldn&apos;t load this puzzle.
+          </p>
+          <Button onClick={retryLoad} size="sm" variant="outline">
+            Retry
+          </Button>
+        </div>
+      );
+    }
+
+    if (phase === "setup") {
       return (
         <div className="space-y-4">
           <SetupPanel
@@ -215,7 +247,7 @@ export function SolverApp({ date }: SolverAppProps) {
       );
     }
 
-    if (puzzle && derived) {
+    if (phase === "solving" && puzzle && derived) {
       return (
         <div className="grid grid-cols-1 gap-4">
           <div className="space-y-4">

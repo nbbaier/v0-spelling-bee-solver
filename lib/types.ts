@@ -53,6 +53,12 @@ export interface MatrixData {
 export type Puzzle = MatrixData & {
   /** ISO date (`YYYY-MM-DD`) or the sample sentinel id. */
   date: string;
+  /**
+   * Generation of the entered-word hash. Clears and deletes advance it so a
+   * word write that started earlier is rejected. Absent on puzzles loaded
+   * before the field existed; callers treat that as generation 0.
+   */
+  generation?: number;
   /** Hint slots (one per word), grouped by prefix. */
   hints: HintSlot[];
 };

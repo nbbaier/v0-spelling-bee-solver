@@ -13,6 +13,7 @@ import {
   useEffect,
   useId,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import {
@@ -29,6 +30,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Toggle } from "@/components/ui/toggle";
 import { isPangram } from "@/lib/derive";
+import { claimEmptySlot } from "@/lib/hint-entry";
 import {
   HINT_VIEWS,
   type HintView,
@@ -56,7 +58,7 @@ function SlotInput({
   allowedLetters: string[];
   existingWords: Set<string>;
   letterSet: string;
-  onSetWord: (slotId: string, word: string | null) => void;
+  onSetWord: (slotId: string, word: string | null) => void | Promise<void>;
 }) {
   const pangramId = useId();
   const [value, setValue] = useState(slot.word ?? "");
@@ -199,7 +201,7 @@ export function HintsList({
   centerLetter: string | null;
   // Puzzle letter set, for pangram badges; empty when unknown (no badges).
   letterSet: string;
-  onSetWord: (slotId: string, word: string | null) => void;
+  onSetWord: (slotId: string, word: string | null) => void | Promise<void>;
   // Clears entered words; pass slot IDs to clear only those, omit to clear all.
   onClearWords: (slotIds?: string[]) => void;
 }) {
@@ -208,6 +210,7 @@ export function HintsList({
   const [letterFilter, setLetterFilter] = useState<string | null>(null);
   const [view, setView] = useState<HintView>("all");
   const [showClearDialog, setShowClearDialog] = useState(false);
+  const reservedSlots = useRef(new Set<string>());
 
   // All unique first letters across prefixes, sorted.
   const letters = useMemo(() => {
@@ -292,13 +295,21 @@ export function HintsList({
       return;
     }
 
-    const emptySlot = group[1].find((s) => !s.word);
-    if (!emptySlot) {
+    const slotId = claimEmptySlot(group[1], reservedSlots.current, prefix);
+    if (!slotId) {
       setGlobalError(`All "${prefix}" slots are already filled`);
       return;
     }
 
-    onSetWord(emptySlot.id, trimmed);
+    reservedSlots.current.add(slotId);
+    const pending = onSetWord(slotId, trimmed);
+    Promise.resolve(pending)
+      .finally(() => {
+        reservedSlots.current.delete(slotId);
+      })
+      .catch(() => {
+        // The puzzle hook reports the failed write and revalidates.
+      });
     setGlobalInput("");
     setGlobalError(null);
   }, [allowedLetters, existingWords, globalInput, groups, onSetWord]);

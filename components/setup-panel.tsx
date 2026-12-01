@@ -32,6 +32,12 @@ import {
   SAMPLE_MATRIX,
   SAMPLE_PANGRAM_COUNT,
 } from "@/lib/sample";
+import {
+  centerLetterChoices,
+  dateSelectAction,
+  seedLetterSet,
+  visibleCenterLetter,
+} from "@/lib/setup-state";
 import type { HintSlot, MatrixData } from "@/lib/types";
 
 const MATRIX_PLACEHOLDER =
@@ -272,20 +278,26 @@ export function SetupPanel({
   // set when known; fall back to the grid's start letters until it is.
   const centerLetterOptions = useMemo(
     () =>
-      normalizedLetterSet.length > 0
-        ? normalizedLetterSet.split("")
-        : parsedLetters,
-    [normalizedLetterSet, parsedLetters]
+      centerLetterChoices(
+        normalizedLetterSet,
+        parsedLetters,
+        letterSetComplete
+      ),
+    [letterSetComplete, normalizedLetterSet, parsedLetters]
   );
 
-  // Seed the letter-set field from a hand-pasted grid's start letters so the
-  // user has a starting point to confirm/complete. Only seeds when empty, so a
-  // scraped set (already all seven) and the user's own edits are never clobbered.
+  // Seed the letter-set field once per distinct pasted grid. Clearing the field
+  // afterwards stays cleared; a scraped set and later edits are not overwritten.
+  const seededKey = useRef("");
   useEffect(() => {
-    if (letterSet.length === 0 && parsedLetters.length > 0) {
-      setLetterSet(parsedLetters.join(""));
+    const parsedKey = parsedLetters.join("");
+    const next = seedLetterSet(letterSet, parsedKey, seededKey.current);
+    seededKey.current = next.seededKey;
+    if (next.letterSet !== letterSet) {
+      setLetterSet(next.letterSet);
     }
-  }, [parsedLetters, letterSet]);
+  }, [letterSet, parsedLetters]);
+  const shownCenter = visibleCenterLetter(centerLetter, centerLetterOptions);
 
   // Dates with a saved puzzle, as Date objects for the picker's indicators.
   const datesWithData = useMemo(() => dates.map(parseLocalDate), [dates]);
@@ -375,8 +387,8 @@ export function SetupPanel({
   // a saved puzzle, switch to it directly; otherwise load it from the NYT
   // server-side, with the picked date as the save target.
   const handleDateSelect = useCallback(
-    (next: string) => {
-      if (dates.includes(next)) {
+    (next: string, recoverMissing = false) => {
+      if (dateSelectAction(next, dates, recoverMissing) === "navigate") {
         onSelectExisting(next);
         return;
       }
@@ -413,7 +425,7 @@ export function SetupPanel({
       return;
     }
     handledAutoFetch.current = autoFetchDate;
-    handleDateSelect(autoFetchDate);
+    handleDateSelect(autoFetchDate, true);
     onAutoFetchHandled();
   }, [autoFetchDate, handleDateSelect, onAutoFetchHandled]);
 
@@ -447,7 +459,7 @@ export function SetupPanel({
       const hints = parseHints(hintsText);
       onLoad(
         {
-          centerLetter,
+          centerLetter: shownCenter,
           grid,
           lengths,
           // Persist the set only when it holds all seven letters. An incomplete
@@ -465,7 +477,6 @@ export function SetupPanel({
       setError(e instanceof Error ? e.message : "Could not parse the puzzle.");
     }
   }, [
-    centerLetter,
     date,
     fetchedDate,
     hintsText,
@@ -475,6 +486,7 @@ export function SetupPanel({
     normalizedLetterSet,
     onLoad,
     pangramCount,
+    shownCenter,
   ]);
 
   const handleShowFields = useCallback(() => {
@@ -684,7 +696,7 @@ export function SetupPanel({
                   <CenterLetterPicker
                     letters={centerLetterOptions}
                     onChange={setCenterLetter}
-                    value={centerLetter}
+                    value={shownCenter}
                   />
 
                   <div className="space-y-2">

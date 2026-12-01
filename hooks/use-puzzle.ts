@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import useSWR, { useSWRConfig } from "swr";
 import {
   clearAllWordsAction,
@@ -11,11 +11,12 @@ import {
 } from "@/app/actions";
 import { isPuzzleComplete } from "@/lib/derive";
 import { isSampleId } from "@/lib/keys";
-import type { HintSlot, MatrixData, Puzzle, PuzzleDates } from "@/lib/types";
-
-interface PuzzleResponse {
-  puzzle: Puzzle | null;
-}
+import {
+  type PuzzleResponse,
+  withoutWords,
+  withSlotWord,
+} from "@/lib/puzzle-view";
+import type { HintSlot, MatrixData, PuzzleDates } from "@/lib/types";
 
 const fetcher = async <T>(url: string): Promise<T> => {
   const res = await fetch(url);
@@ -31,9 +32,23 @@ const keyForDate = (d: string) => `/api/puzzle?date=${d}`;
 export function usePuzzle(date: string) {
   const [saving, setSaving] = useState(false);
   const { mutate: globalMutate } = useSWRConfig();
+  const view = useRef<PuzzleResponse | undefined>(undefined);
+  const writes = useRef(0);
+  const stale = useRef(false);
+  // Last generation the server is still known to be at. A clear bumps the
+  // local snapshot before its request, so a word typed after that bump must
+  // fall back here when the clear never lands.
+  const knownGeneration = useRef(-1);
+  const tail = useRef<Promise<unknown>>(Promise.resolve());
+  const savingCount = useRef(0);
 
   const key = keyForDate(date);
-  const { data, isLoading, mutate } = useSWR<PuzzleResponse>(key, fetcher, {
+  const {
+    data,
+    error: puzzleErrorRaw,
+    isLoading,
+    mutate,
+  } = useSWR<PuzzleResponse>(key, fetcher, {
     revalidateOnFocus: false,
   });
   // The date index is one shared cache entry, so the saved-vs-unsaved answer is
@@ -47,6 +62,15 @@ export function usePuzzle(date: string) {
   });
 
   const puzzle = data?.puzzle ?? null;
+  const puzzleError = data === undefined && puzzleErrorRaw !== undefined;
+  useEffect(() => {
+    if (writes.current === 0) {
+      view.current = data;
+      knownGeneration.current = data?.puzzle
+        ? (data.puzzle.generation ?? 0)
+        : -1;
+    }
+  }, [data]);
   const dates = datesData?.dates ?? [];
   // Whether the authoritative index has loaded. Until it has (or if it failed),
   // an empty `dates` is not proof that nothing is saved, so callers must not make
@@ -103,7 +127,61 @@ export function usePuzzle(date: string) {
     [updateDates]
   );
 
+  const enqueue = useCallback(<T>(task: () => Promise<T>): Promise<T> => {
+    const run = tail.current.then(task, task);
+    tail.current = run.then(
+      () => undefined,
+      () => undefined
+    );
+    return run;
+  }, []);
+
+  const beginSaving = useCallback(() => {
+    savingCount.current += 1;
+    setSaving(true);
+  }, []);
+
+  const endSaving = useCallback(() => {
+    savingCount.current -= 1;
+    if (savingCount.current === 0) {
+      setSaving(false);
+    }
+  }, []);
+
+  const generationToSend = useCallback((captured: number): number => {
+    const known = knownGeneration.current;
+    if (known < 0) {
+      return captured;
+    }
+    return Math.min(captured, known);
+  }, []);
+
+  const noteClearRejected = useCallback((attempted: number) => {
+    const ceiling = knownGeneration.current;
+    const next = ceiling < 0 ? attempted : Math.min(attempted, ceiling);
+    knownGeneration.current = next;
+    const current = view.current?.puzzle;
+    if (current && (current.generation ?? 0) > next) {
+      view.current = { puzzle: { ...current, generation: next } };
+    }
+  }, []);
+
+  const settle = useCallback(async () => {
+    writes.current -= 1;
+    if (writes.current === 0 && stale.current) {
+      stale.current = false;
+      const fresh = await mutate();
+      view.current = fresh;
+      if (fresh?.puzzle) {
+        knownGeneration.current = fresh.puzzle.generation ?? 0;
+      }
+      await updateCompletion(fresh);
+    }
+  }, [mutate, updateCompletion]);
+
   // Create/replace the puzzle for the current date (or an explicit id, e.g. "sample").
+  // The cache is the puzzle read back after the write, including any words the
+  // save kept, rather than the blank hint list the form submitted.
   const savePuzzle = useCallback(
     async (
       matrix: MatrixData,
@@ -111,136 +189,177 @@ export function usePuzzle(date: string) {
       targetId?: string
     ): Promise<string> => {
       const id = targetId ?? date;
-      const next: Puzzle = { date: id, ...matrix, hints };
-      const response: PuzzleResponse = { puzzle: next };
-
-      setSaving(true);
-      try {
-        if (id === date) {
-          // Same-date save: the bound mutate targets the active key, so the
-          // optimistic write lands where it's displayed.
-          await mutate(
-            async () => {
-              await savePuzzleAction(id, matrix, hints);
-              return response;
-            },
-            { optimisticData: response, revalidate: false }
-          );
-        } else {
-          // Cross-date save: persist first, then write the target key's cache
-          // via the global mutator. The bound mutate is tied to the current
-          // (previous) key, and navigating first would race an empty fetch for
-          // the target key.
-          await savePuzzleAction(id, matrix, hints);
-          await globalMutate(keyForDate(id), response, { revalidate: false });
+      return await enqueue(async () => {
+        beginSaving();
+        writes.current += 1;
+        try {
+          const saved = await savePuzzleAction(id, matrix, hints);
+          const response: PuzzleResponse = { puzzle: saved };
+          view.current = response;
+          if (id === date) {
+            knownGeneration.current = saved.generation ?? 0;
+            await mutate(response, { revalidate: false });
+          } else {
+            // Cross-date save writes the target key directly. The bound mutate
+            // is tied to the current key, and navigating first would race an
+            // empty fetch for the target key.
+            await globalMutate(keyForDate(id), response, { revalidate: false });
+          }
+          if (!isSampleId(id)) {
+            await updateDates((current) => ({
+              ...current,
+              dates: Array.from(new Set([id, ...current.dates]))
+                .sort()
+                .reverse(),
+            }));
+            await reloadDates();
+          }
+          return id;
+        } finally {
+          writes.current -= 1;
+          endSaving();
         }
-        if (!isSampleId(id)) {
-          await updateDates((current) => ({
-            ...current,
-            dates: Array.from(new Set([id, ...current.dates]))
-              .sort()
-              .reverse(),
-          }));
-          // Replacing a definition retains stored words; read their status.
-          await reloadDates();
-        }
-        return id;
-      } finally {
-        setSaving(false);
-      }
+      });
     },
-    [date, mutate, globalMutate, updateDates, reloadDates]
+    [
+      beginSaving,
+      date,
+      endSaving,
+      enqueue,
+      globalMutate,
+      mutate,
+      reloadDates,
+      updateDates,
+    ]
   );
 
-  // Record or clear a found word, with optimistic UI.
+  // Record or clear a found word. The visible puzzle is patched immediately
+  // from the latest local snapshot, and the server write is queued so a slow
+  // reply cannot replace a newer slot.
   const setWord = useCallback(
     async (slotId: string, word: string | null) => {
       const cleaned =
         word && word.trim().length > 0 ? word.trim().toUpperCase() : null;
-      const apply = (current: PuzzleResponse | undefined): PuzzleResponse => {
-        if (!current?.puzzle) {
-          return { puzzle: null };
+      const generation = (view.current ?? data)?.puzzle?.generation ?? 0;
+      const next = withSlotWord(view.current ?? data, slotId, cleaned);
+      view.current = next;
+      writes.current += 1;
+      const persisted = enqueue(async () => {
+        const serverGeneration = generationToSend(generation);
+        try {
+          const result = await setWordAction(
+            date,
+            slotId,
+            cleaned,
+            serverGeneration
+          );
+          if (!result.applied) {
+            stale.current = true;
+            return;
+          }
+          knownGeneration.current =
+            result.puzzle?.generation ?? serverGeneration;
+          if (writes.current === 1 && result.puzzle) {
+            view.current = { puzzle: result.puzzle };
+            await mutate(view.current, { revalidate: false });
+          }
+          await updateCompletion(
+            result.puzzle ? { puzzle: result.puzzle } : undefined
+          );
+        } catch (error) {
+          stale.current = true;
+          throw error;
         }
-        return {
-          puzzle: {
-            ...current.puzzle,
-            hints: current.puzzle.hints.map((s) =>
-              s.id === slotId ? { ...s, word: cleaned } : s
-            ),
-          },
-        };
-      };
-      const response = await mutate(
-        async (current) => {
-          await setWordAction(date, slotId, cleaned);
-          return apply(current);
-        },
-        { optimisticData: apply, revalidate: false }
-      );
-      await updateCompletion(response);
+      });
+      try {
+        await mutate(next, { revalidate: false });
+        await persisted;
+      } finally {
+        await settle();
+      }
     },
-    [date, mutate, updateCompletion]
+    [data, date, enqueue, generationToSend, mutate, settle, updateCompletion]
   );
 
   // Remove the current puzzle and return to the loader.
   const deletePuzzle = useCallback(async () => {
-    setSaving(true);
-    try {
-      await mutate(
-        async () => {
-          await deletePuzzleAction(date);
-          return { puzzle: null };
-        },
-        { optimisticData: { puzzle: null }, revalidate: false }
-      );
-      if (!isSampleId(date)) {
-        await updateDates((current) => ({
-          completedDates: current.completedDates.filter((d) => d !== date),
-          dates: current.dates.filter((d) => d !== date),
-        }));
+    const next: PuzzleResponse = { puzzle: null };
+    view.current = next;
+    writes.current += 1;
+    beginSaving();
+    const persisted = enqueue(async () => {
+      try {
+        await deletePuzzleAction(date);
+        if (!isSampleId(date)) {
+          await updateDates((current) => ({
+            completedDates: current.completedDates.filter((d) => d !== date),
+            dates: current.dates.filter((d) => d !== date),
+          }));
+        }
+      } catch (error) {
+        stale.current = true;
+        throw error;
       }
+    });
+    try {
+      await mutate(next, { revalidate: false });
+      await persisted;
     } finally {
-      setSaving(false);
+      endSaving();
+      await settle();
     }
-  }, [date, mutate, updateDates]);
+  }, [beginSaving, date, endSaving, enqueue, mutate, settle, updateDates]);
 
   // Clear entered words for the current puzzle. Pass a list of slot IDs to clear
   // only those slots; omit it to clear every word.
   const clearWords = useCallback(
     async (slotIds?: string[]) => {
-      const targetIds = slotIds ? new Set(slotIds) : null;
-      const clearScoped = (
-        current: PuzzleResponse | undefined
-      ): PuzzleResponse => {
-        if (!current?.puzzle) {
-          return { puzzle: null };
-        }
-        return {
-          puzzle: {
-            ...current.puzzle,
-            hints: current.puzzle.hints.map((s) =>
-              targetIds && !targetIds.has(s.id) ? s : { ...s, word: null }
-            ),
-          },
-        };
-      };
-      const response = await mutate(
-        async (current) => {
-          if (targetIds && slotIds) {
-            await clearWordsForSlotsAction(date, slotIds);
-          } else {
-            await clearAllWordsAction(date);
+      const generation = (view.current ?? data)?.puzzle?.generation ?? 0;
+      const next = withoutWords(view.current ?? data, slotIds ?? null);
+      view.current = next;
+      writes.current += 1;
+      const persisted = enqueue(async () => {
+        const serverGeneration = generationToSend(generation);
+        try {
+          const result = slotIds
+            ? await clearWordsForSlotsAction(date, slotIds, serverGeneration)
+            : await clearAllWordsAction(date, serverGeneration);
+          if (!result.applied) {
+            noteClearRejected(generation);
+            stale.current = true;
+            return;
           }
-          return clearScoped(current);
-        },
-        {
-          optimisticData: clearScoped,
-          revalidate: false,
+          knownGeneration.current = result.puzzle?.generation ?? generation + 1;
+          if (writes.current === 1 && result.puzzle) {
+            view.current = { puzzle: result.puzzle };
+            await mutate(view.current, { revalidate: false });
+          }
+          await updateCompletion(
+            result.puzzle ? { puzzle: result.puzzle } : undefined
+          );
+        } catch (error) {
+          noteClearRejected(generation);
+          stale.current = true;
+          throw error;
         }
-      );
-      await updateCompletion(response);
+      });
+      try {
+        await mutate(next, { revalidate: false });
+        await persisted;
+      } finally {
+        await settle();
+      }
     },
-    [date, mutate, updateCompletion]
+    [
+      data,
+      date,
+      enqueue,
+      generationToSend,
+      mutate,
+      noteClearRejected,
+      settle,
+      updateCompletion,
+    ]
   );
 
   const isSample = isSampleId(date);
@@ -255,7 +374,9 @@ export function usePuzzle(date: string) {
     isLoading,
     isSample,
     puzzle,
+    puzzleError,
     reloadDates,
+    reloadPuzzle: mutate,
     savePuzzle,
     saving,
     setWord,

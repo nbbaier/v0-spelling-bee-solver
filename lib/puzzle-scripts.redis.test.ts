@@ -1,0 +1,225 @@
+import { type ChildProcess, spawn, spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import {
+  CLEAR_WORDS_SCRIPT,
+  DELETE_PUZZLE_SCRIPT,
+  READ_PUZZLE_SCRIPT,
+  SAVE_PUZZLE_SCRIPT,
+  SET_WORD_SCRIPT,
+} from "./puzzle-store";
+
+const hasRedis =
+  spawnSync("redis-server", ["--version"], { encoding: "utf8" }).status === 0;
+
+function redisCli(port: number, args: string[]): string {
+  const result = spawnSync("redis-cli", ["-p", String(port), ...args], {
+    encoding: "utf8",
+  });
+  if (result.status !== 0) {
+    throw new Error(result.stderr || result.stdout || "redis-cli failed");
+  }
+  return result.stdout.trim();
+}
+
+function evalScript(
+  port: number,
+  dir: string,
+  script: string,
+  keys: string[],
+  args: string[]
+): string {
+  const file = join(dir, `script-${Math.random().toString(16).slice(2)}.lua`);
+  writeFileSync(file, script);
+  return redisCli(port, ["--eval", file, ...keys, ",", ...args]);
+}
+
+describe.skipIf(!hasRedis)("puzzle progress scripts", () => {
+  const port = 18_000 + Math.floor(Math.random() * 10_000);
+  const dir = mkdtempSync(join(tmpdir(), "sbs-redis-"));
+  let server: ChildProcess | undefined;
+  const keys = [
+    "sbs:2024-01-01:matrix",
+    "sbs:2024-01-01:prefixes",
+    "sbs:2024-01-01:words",
+    "sbs:2024-01-01:gen",
+    "sbs:dates",
+  ];
+  const matrix = JSON.stringify({
+    centerLetter: "O",
+    grid: { D: { 4: 1 } },
+    lengths: [4],
+    letterSet: "DONUTXY",
+    pangramCount: null,
+    startLetters: ["D"],
+  });
+  const prefixes = JSON.stringify([
+    { id: "DON-0", prefix: "DON", word: null },
+    { id: "DOO-0", prefix: "DOO", word: null },
+  ]);
+
+  beforeAll(async () => {
+    server = spawn(
+      "redis-server",
+      [
+        "--port",
+        String(port),
+        "--bind",
+        "127.0.0.1",
+        "--save",
+        "",
+        "--appendonly",
+        "no",
+        "--daemonize",
+        "no",
+        "--protected-mode",
+        "no",
+        "--dir",
+        dir,
+      ],
+      { stdio: "ignore" }
+    );
+    const waitUntilReady = async (attempt: number): Promise<void> => {
+      const ping = spawnSync("redis-cli", ["-p", String(port), "PING"], {
+        encoding: "utf8",
+      });
+      if (ping.stdout.trim() === "PONG") {
+        return;
+      }
+      if (attempt >= 49) {
+        throw new Error("redis-server did not start");
+      }
+      await new Promise((resolve) => {
+        setTimeout(resolve, 50);
+      });
+      await waitUntilReady(attempt + 1);
+    };
+    await waitUntilReady(0);
+  });
+
+  afterAll(() => {
+    server?.kill();
+    rmSync(dir, { force: true, recursive: true });
+  });
+
+  it("keeps two same-generation slot writes and rejects a write from before a clear", () => {
+    redisCli(port, ["FLUSHDB"]);
+    expect(
+      evalScript(port, dir, SAVE_PUZZLE_SCRIPT, keys, [
+        matrix,
+        prefixes,
+        "",
+        "2024-01-01",
+        "",
+      ])
+    ).toBe("1");
+    expect(
+      evalScript(port, dir, SET_WORD_SCRIPT, keys, ["1", "DON-0", "DONUT"])
+    ).toBe("1");
+    expect(
+      evalScript(port, dir, SET_WORD_SCRIPT, keys, ["1", "DOO-0", "DOOM"])
+    ).toBe("1");
+    expect(redisCli(port, ["HGET", keys[2], "DON-0"])).toBe("DONUT");
+    expect(redisCli(port, ["HGET", keys[2], "DOO-0"])).toBe("DOOM");
+
+    expect(evalScript(port, dir, CLEAR_WORDS_SCRIPT, keys, ["1"])).toBe("1");
+    expect(
+      evalScript(port, dir, SET_WORD_SCRIPT, keys, ["1", "DON-0", "DONUT"])
+    ).toBe("0");
+    expect(redisCli(port, ["HGET", keys[2], "DON-0"])).toBe("");
+    expect(
+      evalScript(port, dir, SET_WORD_SCRIPT, keys, ["2", "DON-0", "DONUT"])
+    ).toBe("1");
+    expect(redisCli(port, ["HGET", keys[2], "DON-0"])).toBe("DONUT");
+  });
+
+  it("does not recreate entered words after the puzzle is deleted", () => {
+    redisCli(port, ["FLUSHDB"]);
+    evalScript(port, dir, SAVE_PUZZLE_SCRIPT, keys, [
+      matrix,
+      prefixes,
+      "",
+      "2024-01-01",
+      "",
+    ]);
+    evalScript(port, dir, SET_WORD_SCRIPT, keys, ["1", "DON-0", "DONUT"]);
+    expect(
+      evalScript(port, dir, DELETE_PUZZLE_SCRIPT, keys, ["2024-01-01"])
+    ).toBe("1");
+    expect(
+      evalScript(port, dir, SET_WORD_SCRIPT, keys, ["0", "DON-0", "DONUT"])
+    ).toBe("0");
+    expect(redisCli(port, ["EXISTS", keys[0]])).toBe("0");
+    expect(redisCli(port, ["EXISTS", keys[2]])).toBe("0");
+    expect(redisCli(port, ["GET", keys[3]])).toBe("1");
+    expect(redisCli(port, ["SISMEMBER", keys[4], "2024-01-01"])).toBe("0");
+
+    expect(
+      evalScript(port, dir, SAVE_PUZZLE_SCRIPT, keys, [
+        matrix,
+        prefixes,
+        "",
+        "2024-01-01",
+        "",
+      ])
+    ).toBe("1");
+    expect(redisCli(port, ["GET", keys[3]])).toBe("2");
+    expect(
+      evalScript(port, dir, SET_WORD_SCRIPT, keys, ["1", "DON-0", "DONUT"])
+    ).toBe("0");
+    expect(
+      evalScript(port, dir, SET_WORD_SCRIPT, keys, ["2", "DON-0", "DONUT"])
+    ).toBe("1");
+  });
+
+  it("keeps a word on a slot the new definition still has and deletes the rest", () => {
+    redisCli(port, ["FLUSHDB"]);
+    evalScript(port, dir, SAVE_PUZZLE_SCRIPT, keys, [
+      matrix,
+      prefixes,
+      "",
+      "2024-01-01",
+      "",
+    ]);
+    evalScript(port, dir, SET_WORD_SCRIPT, keys, ["1", "DON-0", "DONUT"]);
+    evalScript(port, dir, SET_WORD_SCRIPT, keys, ["1", "DOO-0", "DOOM"]);
+    const kept = JSON.stringify([{ id: "DON-0", prefix: "DON", word: null }]);
+    expect(
+      evalScript(port, dir, SAVE_PUZZLE_SCRIPT, keys, [
+        matrix,
+        kept,
+        "DOO-0",
+        "2024-01-01",
+        "",
+      ])
+    ).toBe("1");
+    expect(redisCli(port, ["HGET", keys[2], "DON-0"])).toBe("DONUT");
+    expect(redisCli(port, ["HGET", keys[2], "DOO-0"])).toBe("");
+  });
+
+  it("reads words and generation from the same moment", () => {
+    redisCli(port, ["FLUSHDB"]);
+    evalScript(port, dir, SAVE_PUZZLE_SCRIPT, keys, [
+      matrix,
+      prefixes,
+      "",
+      "2024-01-01",
+      "",
+    ]);
+    evalScript(port, dir, SET_WORD_SCRIPT, keys, ["1", "DON-0", "DONUT"]);
+    const before = JSON.parse(
+      evalScript(port, dir, READ_PUZZLE_SCRIPT, keys, [])
+    );
+    expect(before.words["DON-0"]).toBe("DONUT");
+    expect(before.generation).toBe("1");
+
+    evalScript(port, dir, CLEAR_WORDS_SCRIPT, keys, ["1"]);
+    const after = JSON.parse(
+      evalScript(port, dir, READ_PUZZLE_SCRIPT, keys, [])
+    );
+    expect(after.words["DON-0"]).toBeUndefined();
+    expect(after.generation).toBe("2");
+  });
+});

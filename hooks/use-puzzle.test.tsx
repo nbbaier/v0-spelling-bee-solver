@@ -1,0 +1,456 @@
+// @vitest-environment happy-dom
+
+import { act, useEffect } from "react";
+
+(
+  globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
+).IS_REACT_ACT_ENVIRONMENT = true;
+
+import { createRoot } from "react-dom/client";
+import { SWRConfig } from "swr";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { Puzzle } from "@/lib/types";
+import { usePuzzle } from "./use-puzzle";
+
+const setWordAction = vi.fn();
+const savePuzzleAction = vi.fn();
+const deletePuzzleAction = vi.fn();
+const clearAllWordsAction = vi.fn();
+const clearWordsForSlotsAction = vi.fn();
+
+vi.mock("@/app/actions", () => ({
+  clearAllWordsAction: (...args: unknown[]) => clearAllWordsAction(...args),
+  clearWordsForSlotsAction: (...args: unknown[]) =>
+    clearWordsForSlotsAction(...args),
+  deletePuzzleAction: (...args: unknown[]) => deletePuzzleAction(...args),
+  savePuzzleAction: (...args: unknown[]) => savePuzzleAction(...args),
+  setWordAction: (...args: unknown[]) => setWordAction(...args),
+}));
+
+const BASE: Puzzle = {
+  centerLetter: "O",
+  date: "2024-01-01",
+  grid: { D: { 4: 2 } },
+  hints: [
+    { id: "DON-0", prefix: "DON", word: null },
+    { id: "DOO-0", prefix: "DOO", word: null },
+  ],
+  lengths: [4],
+  letterSet: "DONUTXYZ",
+  pangramCount: null,
+  startLetters: ["D"],
+};
+
+function puzzleWith(words: Record<string, string>): Puzzle {
+  return {
+    ...BASE,
+    hints: BASE.hints.map((slot) => ({
+      ...slot,
+      word: words[slot.id] ?? null,
+    })),
+  };
+}
+
+describe("usePuzzle overlapping word entry", () => {
+  let words: Record<string, string>;
+  let generation: number;
+  let api: ReturnType<typeof usePuzzle> | null;
+
+  beforeEach(() => {
+    words = {};
+    generation = 0;
+    api = null;
+    setWordAction.mockReset();
+    clearAllWordsAction.mockReset();
+    setWordAction.mockImplementation(
+      async (
+        _date: unknown,
+        slotId: string,
+        word: string | null,
+        observed: number
+      ) => {
+        await new Promise((resolve) => {
+          setTimeout(resolve, 40);
+        });
+        if (observed !== generation) {
+          return { applied: false };
+        }
+        if (word) {
+          words[slotId] = word;
+        } else {
+          delete words[slotId];
+        }
+        return { applied: true, puzzle: { ...puzzleWith(words), generation } };
+      }
+    );
+    clearAllWordsAction.mockImplementation(
+      async (_date: unknown, observed: number) => {
+        await new Promise((resolve) => {
+          setTimeout(resolve, 10);
+        });
+        if (observed !== generation) {
+          return { applied: false };
+        }
+        words = {};
+        generation += 1;
+        return { applied: true, puzzle: { ...puzzleWith(words), generation } };
+      }
+    );
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) => {
+        if (String(url).includes("/dates")) {
+          return Response.json({
+            completedDates: [],
+            dates: ["2024-01-01"],
+          });
+        }
+        return Response.json({
+          puzzle: { ...puzzleWith(words), generation },
+        });
+      })
+    );
+  });
+
+  it("keeps both words when two slots are saved before either request finishes", async () => {
+    const container = document.createElement("div");
+    const root = createRoot(container);
+    function Probe() {
+      const next = usePuzzle("2024-01-01");
+      useEffect(() => {
+        api = next;
+      });
+      return null;
+    }
+
+    await act(() => {
+      root.render(
+        <SWRConfig value={{ dedupingInterval: 0, provider: () => new Map() }}>
+          <Probe />
+        </SWRConfig>
+      );
+    });
+    await act(async () => {
+      await vi.waitFor(() => {
+        if (!api?.puzzle) {
+          throw new Error("puzzle still loading");
+        }
+      });
+    });
+
+    await act(async () => {
+      await Promise.all([
+        api?.setWord("DON-0", "DONUT"),
+        api?.setWord("DOO-0", "DOOM"),
+      ]);
+    });
+
+    const found = Object.fromEntries(
+      (api?.puzzle?.hints ?? []).map((slot) => [slot.id, slot.word])
+    );
+    expect(found).toEqual({ "DON-0": "DONUT", "DOO-0": "DOOM" });
+    expect(words).toEqual({ "DON-0": "DONUT", "DOO-0": "DOOM" });
+    root.unmount();
+  });
+
+  it("keeps a word entered after a clear once the clear has landed", async () => {
+    const container = document.createElement("div");
+    const root = createRoot(container);
+    function Probe() {
+      const next = usePuzzle("2024-01-01");
+      useEffect(() => {
+        api = next;
+      });
+      return null;
+    }
+
+    await act(() => {
+      root.render(
+        <SWRConfig value={{ dedupingInterval: 0, provider: () => new Map() }}>
+          <Probe />
+        </SWRConfig>
+      );
+    });
+    await act(async () => {
+      await vi.waitFor(() => {
+        if (!api?.puzzle) {
+          throw new Error("puzzle still loading");
+        }
+      });
+    });
+
+    await act(async () => {
+      await Promise.all([api?.clearWords(), api?.setWord("DON-0", "DONUT")]);
+    });
+
+    expect(api?.puzzle?.hints.find((slot) => slot.id === "DON-0")?.word).toBe(
+      "DONUT"
+    );
+    expect(words).toEqual({ "DON-0": "DONUT" });
+    root.unmount();
+  });
+
+  it("drops a word typed before a clear once the clear lands", async () => {
+    const container = document.createElement("div");
+    const root = createRoot(container);
+    function Probe() {
+      const next = usePuzzle("2024-01-01");
+      useEffect(() => {
+        api = next;
+      });
+      return null;
+    }
+
+    await act(() => {
+      root.render(
+        <SWRConfig value={{ dedupingInterval: 0, provider: () => new Map() }}>
+          <Probe />
+        </SWRConfig>
+      );
+    });
+    await act(async () => {
+      await vi.waitFor(() => {
+        if (!api?.puzzle) {
+          throw new Error("puzzle still loading");
+        }
+      });
+    });
+
+    await act(async () => {
+      const typed = api?.setWord("DON-0", "DONUT");
+      const cleared = api?.clearWords();
+      await typed;
+      await cleared;
+    });
+
+    expect(api?.puzzle?.hints.find((slot) => slot.id === "DON-0")?.word).toBe(
+      null
+    );
+    expect(words).toEqual({});
+    root.unmount();
+  });
+
+  it("keeps a word entered after a clear that never reaches Redis", async () => {
+    clearAllWordsAction.mockImplementation(async () => {
+      await new Promise((resolve) => {
+        setTimeout(resolve, 10);
+      });
+      return { applied: false };
+    });
+    const container = document.createElement("div");
+    const root = createRoot(container);
+    function Probe() {
+      const next = usePuzzle("2024-01-01");
+      useEffect(() => {
+        api = next;
+      });
+      return null;
+    }
+
+    await act(() => {
+      root.render(
+        <SWRConfig value={{ dedupingInterval: 0, provider: () => new Map() }}>
+          <Probe />
+        </SWRConfig>
+      );
+    });
+    await act(async () => {
+      await vi.waitFor(() => {
+        if (!api?.puzzle) {
+          throw new Error("puzzle still loading");
+        }
+      });
+    });
+
+    await act(async () => {
+      await Promise.all([api?.clearWords(), api?.setWord("DON-0", "DONUT")]);
+    });
+
+    expect(api?.puzzle?.hints.find((slot) => slot.id === "DON-0")?.word).toBe(
+      "DONUT"
+    );
+    expect(words).toEqual({ "DON-0": "DONUT" });
+    expect(setWordAction).toHaveBeenCalledWith(
+      "2024-01-01",
+      "DON-0",
+      "DONUT",
+      0
+    );
+    root.unmount();
+  });
+
+  it("does not leave another date's calendar complete after a word write fails", async () => {
+    let calls = 0;
+    setWordAction.mockImplementation(
+      async (_date: unknown, slotId: string, word: string | null) => {
+        await new Promise((resolve) => {
+          setTimeout(resolve, 10);
+        });
+        calls += 1;
+        if (calls === 2) {
+          return { applied: false };
+        }
+        if (word) {
+          words[slotId] = word;
+        }
+        return { applied: true, puzzle: { ...puzzleWith(words), generation } };
+      }
+    );
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) => {
+        if (String(url).includes("/dates")) {
+          return Response.json({
+            completedDates: [],
+            dates: ["2024-01-01", "2024-01-02"],
+          });
+        }
+        if (String(url).includes("2024-01-02")) {
+          return Response.json({ puzzle: null });
+        }
+        return Response.json({
+          puzzle: { ...puzzleWith(words), generation },
+        });
+      })
+    );
+    const container = document.createElement("div");
+    const root = createRoot(container);
+    const calendarApi: { current: ReturnType<typeof usePuzzle> | null } = {
+      current: null,
+    };
+    function Probe() {
+      const next = usePuzzle("2024-01-01");
+      const calendar = usePuzzle("2024-01-02");
+      useEffect(() => {
+        api = next;
+        calendarApi.current = calendar;
+      });
+      return null;
+    }
+
+    await act(() => {
+      root.render(
+        <SWRConfig value={{ dedupingInterval: 0, provider: () => new Map() }}>
+          <Probe />
+        </SWRConfig>
+      );
+    });
+    await act(async () => {
+      await vi.waitFor(() => {
+        if (!(api?.puzzle && calendarApi.current?.datesReady)) {
+          throw new Error("puzzle still loading");
+        }
+      });
+    });
+
+    await act(async () => {
+      await Promise.all([
+        api?.setWord("DON-0", "DONUT"),
+        api?.setWord("DOO-0", "DOOM"),
+      ]);
+    });
+
+    expect(calendarApi.current?.completedDates).not.toContain("2024-01-01");
+    root.unmount();
+  });
+
+  it("keeps a word typed after a recreated puzzle appears and before its dates finish refreshing", async () => {
+    generation = 1;
+    const datesGate: {
+      hold: boolean;
+      release: ((response: Response) => void) | null;
+    } = { hold: false, release: null };
+    deletePuzzleAction.mockResolvedValue(undefined);
+    savePuzzleAction.mockImplementation(() => {
+      generation = 2;
+      return { ...puzzleWith({}), generation };
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) => {
+        if (String(url).includes("/dates")) {
+          if (datesGate.hold) {
+            datesGate.hold = false;
+            return new Promise<Response>((resolve) => {
+              datesGate.release = resolve;
+            });
+          }
+          return Response.json({
+            completedDates: [],
+            dates: ["2024-01-01"],
+          });
+        }
+        return Response.json({
+          puzzle: { ...puzzleWith(words), generation },
+        });
+      })
+    );
+    const container = document.createElement("div");
+    const root = createRoot(container);
+    function Probe() {
+      const next = usePuzzle("2024-01-01");
+      useEffect(() => {
+        api = next;
+      });
+      return null;
+    }
+
+    await act(() => {
+      root.render(
+        <SWRConfig value={{ dedupingInterval: 0, provider: () => new Map() }}>
+          <Probe />
+        </SWRConfig>
+      );
+    });
+    await act(async () => {
+      await vi.waitFor(() => {
+        if (api?.puzzle?.generation !== 1) {
+          throw new Error("puzzle still loading");
+        }
+      });
+    });
+    await act(async () => {
+      await api?.deletePuzzle();
+    });
+
+    datesGate.hold = true;
+    const saved = api?.savePuzzle(
+      {
+        centerLetter: BASE.centerLetter,
+        grid: BASE.grid,
+        lengths: BASE.lengths,
+        letterSet: BASE.letterSet,
+        pangramCount: BASE.pangramCount,
+        startLetters: BASE.startLetters,
+      },
+      BASE.hints
+    );
+    await act(async () => {
+      await vi.waitFor(() => {
+        if (!(api?.puzzle?.generation === 2 && datesGate.release)) {
+          throw new Error("recreated puzzle is not visible yet");
+        }
+      });
+    });
+
+    const typed = api?.setWord("DON-0", "DONUT");
+    datesGate.release?.(
+      Response.json({ completedDates: [], dates: ["2024-01-01"] })
+    );
+    await act(async () => {
+      await saved;
+      await typed;
+    });
+
+    expect(setWordAction).toHaveBeenCalledWith(
+      "2024-01-01",
+      "DON-0",
+      "DONUT",
+      2
+    );
+    expect(api?.puzzle?.hints.find((slot) => slot.id === "DON-0")?.word).toBe(
+      "DONUT"
+    );
+    root.unmount();
+  });
+});

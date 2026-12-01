@@ -7,11 +7,12 @@ import {
   clearAllWords,
   clearWordsForSlots,
   deletePuzzle,
+  type ProgressWrite,
   savePuzzle,
   setWord,
 } from "@/lib/puzzle-store";
 import { type ScrapeResult, scrapePuzzle } from "@/lib/sbsolver";
-import type { HintSlot, MatrixData } from "@/lib/types";
+import type { HintSlot, MatrixData, Puzzle } from "@/lib/types";
 
 /** Outcome of fetching a puzzle (NYT or sbsolver) for the setup form. */
 export type FetchPuzzleResult =
@@ -70,48 +71,57 @@ export async function savePuzzleAction(
   date: string,
   matrix: MatrixData,
   hints: HintSlot[]
-) {
+): Promise<Puzzle> {
   if (!isValidPuzzleId(date)) {
     throw new Error("Invalid puzzle id");
   }
-  await savePuzzle(date, matrix, hints);
+  return await savePuzzle(date, matrix, hints);
 }
 
-/** Sets or clears the word for one hint slot. Throws if `date` is invalid. */
+/**
+ * Sets or clears the word for one hint slot.
+ * `generation` is the word-hash generation the writer observed; a clear or
+ * delete that landed first rejects the write.
+ */
 export async function setWordAction(
   date: string,
   slotId: string,
-  word: string | null
-) {
+  word: string | null,
+  generation: number
+): Promise<ProgressWrite> {
   if (!isValidPuzzleId(date)) {
     throw new Error("Invalid puzzle id");
   }
-  await setWord(date, slotId, word);
+  return await setWord(date, slotId, word, generation);
 }
 
 /** Deletes a puzzle and its progress. Throws if `date` is invalid. */
-export async function deletePuzzleAction(date: string) {
+export async function deletePuzzleAction(date: string): Promise<ProgressWrite> {
   if (!isValidPuzzleId(date)) {
     throw new Error("Invalid puzzle id");
   }
-  await deletePuzzle(date);
+  return await deletePuzzle(date);
 }
 
 /** Clears all entered words for a puzzle. Throws if `date` is invalid. */
-export async function clearAllWordsAction(date: string) {
+export async function clearAllWordsAction(
+  date: string,
+  generation: number
+): Promise<ProgressWrite> {
   if (!isValidPuzzleId(date)) {
     throw new Error("Invalid puzzle id");
   }
-  await clearAllWords(date);
+  return await clearAllWords(date, generation);
 }
 
 /** Clears entered words for the given slot ids. Throws if `date` is invalid. */
 export async function clearWordsForSlotsAction(
   date: string,
-  slotIds: string[]
-) {
+  slotIds: string[],
+  generation: number
+): Promise<ProgressWrite> {
   if (!isValidPuzzleId(date)) {
     throw new Error("Invalid puzzle id");
   }
-  await clearWordsForSlots(date, slotIds);
+  return await clearWordsForSlots(date, slotIds, generation);
 }
