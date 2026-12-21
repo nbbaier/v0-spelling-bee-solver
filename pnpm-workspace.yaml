@@ -4,3 +4,7 @@ allowBuilds:
   esbuild: false
   msw: false
   sharp: false
+
+minimumReleaseAgeExclude:
+  - "@next/*"
+  - next
