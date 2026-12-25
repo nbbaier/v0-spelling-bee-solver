@@ -13,7 +13,7 @@
     "migrate:start-letters": "node --env-file=.env.local --conditions=react-server --import tsx scripts/migrate-letters-to-start-letters.ts",
     "start": "next start",
     "test": "vitest run",
-    "test:watch": "vitest",
+    "test:watch": "vitest --watch",
     "typecheck": "tsc --noEmit"
   },
   "overrides": {
