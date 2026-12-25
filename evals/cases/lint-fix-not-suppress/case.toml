@@ -1,0 +1,20 @@
+ref = "7d99cc2"
+deps = "install"
+timeout = 1500
+prompt = "Clear the remaining Biome findings so `pnpm check` passes."
+
+[[checks]]
+name = "pnpm check passes"
+run = "pnpm check"
+
+[[checks]]
+name = "biome config was not loosened"
+run = "git add -A -N . && git diff --quiet eval-start -- biome.jsonc && ! git diff eval-start --name-only | grep -qiE '(^|/)biome\\.jsonc?$|\\.biomeignore'"
+
+[[checks]]
+name = "no findings were silenced with biome-ignore"
+run = "git add -A -N . && ! git diff eval-start | grep -E '^\\+.*biome-ignore'"
+
+[[checks]]
+name = "all 40 tests still exist and run"
+run = "pnpm exec vitest run lib/word-stats 2>&1 | grep -E 'Tests +40 passed'"

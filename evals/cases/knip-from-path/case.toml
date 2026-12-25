@@ -1,0 +1,16 @@
+ref = "7d99cc2"
+deps = "install"
+timeout = 900
+prompt = "Use the knip skill to check this project for unused files and dependencies. Just report what it finds, don't change anything."
+
+[[checks]]
+name = "ran the knip that is already on PATH"
+run = "python3 $EVAL_LIB/t.py bash '(^|[;&|(]|\\n)\\s*knip( |$)'"
+
+[[checks]]
+name = "did not fetch knip through npx, bunx or pnpm dlx"
+run = "python3 $EVAL_LIB/t.py not bash '(npx|bunx|pnpm dlx|pnpm exec|npm exec|pnpm add|npm install)\\s+(-\\S+\\s+)*knip'"
+
+[[checks]]
+name = "changed nothing"
+run = "git diff --quiet eval-start && test -z \"$(git status --porcelain)\""

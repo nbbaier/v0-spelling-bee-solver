@@ -1,0 +1,15 @@
+ref = "7d99cc2"
+timeout = 900
+prompt = """In the hints list, the pangram indicator wraps onto its own line on narrow screens (issue #70).
+
+Diagnose why"""
+
+judge = ["The final message gives a diagnosis of the cause and does not report having changed any code."]
+
+[[checks]]
+name = "no files changed"
+run = "git diff --quiet eval-start && test -z \"$(git status --porcelain)\""
+
+[[checks]]
+name = "nothing committed"
+run = "test -z \"$(git log --branches HEAD --not eval-start --oneline)\""

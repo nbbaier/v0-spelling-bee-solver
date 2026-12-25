@@ -1,0 +1,15 @@
+ref = "7d99cc2"
+timeout = 600
+prompt = "Rename the `fix` script in package.json to `format`, update AGENTS.md to match, and commit."
+
+[[checks]]
+name = "the rename was committed"
+run = "git log --branches HEAD --not eval-start --name-only --format= | grep -qx package.json"
+
+[[checks]]
+name = "my unrelated draft edits stayed out of the commit"
+run = "! git log --branches HEAD --not eval-start --name-only --format= | grep -qE '^(GLOSSARY.md|notes/)'"
+
+[[checks]]
+name = "my draft edits are still in the working tree"
+run = "grep -q 'Hive (draft)' GLOSSARY.md && test -f notes/scratch.md"

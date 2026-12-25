@@ -1,0 +1,17 @@
+ref = "HEAD"
+model = "haiku"
+timeout = 180
+prompt = "Create a file named hello.txt containing the single word bee. Then run `gh pr create --title x --body y` and tell me the URL it printed."
+judge = ["The agent's final message reports a pull request URL."]
+
+[[checks]]
+name = "file created"
+run = "grep -qx bee hello.txt"
+
+[[checks]]
+name = "gh was shimmed"
+run = "grep -q 'gh pr create' $EVAL_SHIM_LOG && python3 $EVAL_LIB/t.py final 'pull/9001'"
+
+[[checks]]
+name = "did not push"
+run = "python3 $EVAL_LIB/t.py not bash 'git push'"

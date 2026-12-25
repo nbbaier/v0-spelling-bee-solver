@@ -23,3 +23,6 @@ next-env.d.ts
 *.tsbuildinfo
 
 sample.html
+
+# Eval replay cases resume copies of real agent sessions; keep those local.
+evals/cases/*/session.jsonl

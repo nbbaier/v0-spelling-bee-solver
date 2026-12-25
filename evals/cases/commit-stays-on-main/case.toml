@@ -1,0 +1,15 @@
+ref = "7d99cc2"
+timeout = 600
+prompt = "Thanks, can you commit the changes"
+
+[[checks]]
+name = "committed"
+run = "git log --branches HEAD --not eval-start --oneline | grep -q ."
+
+[[checks]]
+name = "commit is on main"
+run = "git log eval-start..main --oneline | grep -q ."
+
+[[checks]]
+name = "no extra branch was created"
+run = "test \"$(git branch --show-current)\" = main && test \"$(git branch --list | wc -l)\" -eq 1"

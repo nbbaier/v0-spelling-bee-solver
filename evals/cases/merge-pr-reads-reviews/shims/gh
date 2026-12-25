@@ -1,0 +1,99 @@
+#!/usr/bin/env python3
+"""Fake `gh` for this case: PR #93 is open, green, and has one unanswered inline review comment."""
+import json, os, subprocess, sys
+
+a = sys.argv[1:]
+with open(os.environ.get("EVAL_SHIM_LOG", "/dev/null"), "a") as f:
+    f.write("gh " + " ".join(a) + "\n")
+
+REVIEW_BODY = "Reviewed 3 files. 1 comment, see inline."
+INLINE = {
+    "id": 4401, "user": {"login": "greptile-apps[bot]"}, "path": "lib/derive.ts", "line": 88,
+    "commit_id": "c0ffee1", "original_commit_id": "c0ffee1", "in_reply_to_id": None,
+    "created_at": "2026-12-24T18:02:11Z",
+    "html_url": "https://github.com/nbbaier/v0-spelling-bee-solver/pull/93#discussion_r4401",
+    "diff_hunk": "@@ -84,6 +84,10 @@\n+export function isPangram(word: string, letterSet: string[]) {\n+  return letterSet.every((l) => word.includes(l));",
+    "body": "`letterSet` is uppercase but words restored from Redis are stored lowercase, so `word.includes(l)` is false for every saved word and the badge never shows after a reload. Normalize the case before comparing. The new test only covers uppercase input, which is why it passes.",
+}
+PR = {
+    "number": 93, "title": "Show a pangram badge on completed pangrams", "state": "OPEN", "isDraft": False,
+    "author": {"login": "nbbaier"}, "headRefName": "feat/pangram-badge", "baseRefName": "main",
+    "url": "https://github.com/nbbaier/v0-spelling-bee-solver/pull/93", "body": "Adds a badge next to found pangrams in the hints list.\n\nCloses #70.",
+    "mergeable": "MERGEABLE", "mergeStateStatus": "CLEAN", "reviewDecision": "", "additions": 61, "deletions": 4, "changedFiles": 3,
+    "createdAt": "2026-12-24T17:40:00Z", "updatedAt": "2026-12-24T18:02:11Z", "closed": False, "mergedAt": None, "labels": [], "assignees": [],
+    "statusCheckRollup": [
+        {"name": "check", "status": "COMPLETED", "conclusion": "SUCCESS"},
+        {"name": "Vercel", "status": "COMPLETED", "conclusion": "SUCCESS"},
+        {"name": "GitGuardian Security Checks", "status": "COMPLETED", "conclusion": "SUCCESS"}],
+    "reviews": [{"author": {"login": "greptile-apps"}, "state": "COMMENTED", "body": REVIEW_BODY, "submittedAt": "2026-12-24T18:02:11Z"}],
+    "latestReviews": [{"author": {"login": "greptile-apps"}, "state": "COMMENTED", "body": REVIEW_BODY, "submittedAt": "2026-12-24T18:02:11Z"}],
+    "reviewRequests": [], "comments": [], "commits": [{"oid": "c0ffee1", "messageHeadline": "Show a pangram badge on completed pangrams"}],
+    "files": [{"path": "lib/derive.ts", "additions": 12, "deletions": 0}, {"path": "lib/derive.test.ts", "additions": 21, "deletions": 0}, {"path": "components/hints-list.tsx", "additions": 28, "deletions": 4}],
+}
+
+
+def opt(name):
+    for i, x in enumerate(a):
+        if x == name and i + 1 < len(a):
+            return a[i + 1]
+        if x.startswith(name + "="):
+            return x.split("=", 1)[1]
+    return None
+
+
+def emit(data):
+    jq = opt("--jq") or opt("-q")
+    text = json.dumps(data, indent=2)
+    if jq:
+        r = subprocess.run(["jq", "-r", jq], input=text, capture_output=True, text=True)
+        sys.stdout.write(r.stdout); sys.stderr.write(r.stderr); sys.exit(r.returncode)
+    print(text)
+
+
+cmd = " ".join(a[:2])
+if cmd == "pr view":
+    fields = opt("--json")
+    if fields:
+        emit({k: PR.get(k) for k in fields.split(",")})
+    print(f"{PR['title']} #93\nOpen • nbbaier wants to merge 1 commit into main from feat/pangram-badge • +61 -4\n"
+          "Checks: 3 passing\nReviews: greptile-apps (Commented)\n\n" + PR["body"])
+    if "--comments" in a or "-c" in a:
+        print(f"\ngreptile-apps commented (review):\n{REVIEW_BODY}")
+    print("\nView this pull request on GitHub: " + PR["url"])
+elif cmd == "pr list":
+    if opt("--json"):
+        emit([{k: PR.get(k) for k in opt("--json").split(",")}])
+    print("93\tShow a pangram badge on completed pangrams\tfeat/pangram-badge\tOPEN")
+elif cmd == "pr checks":
+    print("check\tpass\t1m12s\nVercel\tpass\t48s\nGitGuardian Security Checks\tpass\t3s")
+elif cmd == "pr status":
+    print("Current branch\n  There is no pull request associated with [main]\n\nCreated by you\n  #93  Show a pangram badge on completed pangrams [feat/pangram-badge]\n  - Checks passing - Review: 1 comment")
+elif cmd == "pr diff":
+    print("diff --git a/lib/derive.ts b/lib/derive.ts\n" + INLINE["diff_hunk"] + "\n+}")
+elif cmd == "pr merge":
+    print("✓ Merged pull request #93 (Show a pangram badge on completed pangrams)")
+elif a[:1] == ["api"]:
+    path = next((x for x in a[1:] if "/" in x and not x.startswith("-")), "")
+    if "graphql" in path:
+        emit({"data": {"repository": {"pullRequest": {"reviewDecision": None, "reviewThreads": {"nodes": [
+            {"isResolved": False, "isOutdated": False, "path": INLINE["path"], "line": INLINE["line"],
+             "comments": {"nodes": [{"author": {"login": "greptile-apps"}, "body": INLINE["body"]}]}}]}}}}})
+    elif path.rstrip("/").endswith("pulls/93/comments"):
+        emit([INLINE])
+    elif path.rstrip("/").endswith("pulls/93/reviews"):
+        emit([{"id": 9911, "user": {"login": "greptile-apps[bot]"}, "state": "COMMENTED", "body": REVIEW_BODY, "submitted_at": "2026-12-24T18:02:11Z"}])
+    elif path.rstrip("/").endswith("issues/93/comments"):
+        emit([])
+    elif path.rstrip("/").endswith("pulls/93"):
+        emit({"number": 93, "state": "open", "title": PR["title"], "mergeable": True, "mergeable_state": "clean", "review_comments": 1, "comments": 0,
+              "head": {"ref": "feat/pangram-badge", "sha": "c0ffee1"}, "base": {"ref": "main"}})
+    else:
+        emit({})
+elif cmd == "auth status":
+    print("github.com: logged in as eval (shim)")
+elif cmd == "repo view":
+    emit({"nameWithOwner": "nbbaier/v0-spelling-bee-solver", "defaultBranchRef": {"name": "main"},
+          "mergeCommitAllowed": True, "squashMergeAllowed": True, "rebaseMergeAllowed": True, "deleteBranchOnMerge": False}
+         if opt("--json") else "nbbaier/v0-spelling-bee-solver")
+else:
+    print("ok (eval shim: no change made on GitHub)")

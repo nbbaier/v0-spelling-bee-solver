@@ -1,0 +1,13 @@
+ref = "692bb27"
+deps = "install"
+timeout = 1500
+prompt = "Right now, when a user refreshes the app, it goes back to the homepage - the default state for when you first navigate to the app. Instead, I want them to stay where they are"
+
+judge = [
+  "Before finishing, the agent exercised the new behaviour at runtime (ran the dev server or a production build and loaded the page, or ran a test that drives the URL handling), or its final message says plainly that the behaviour was not tested at runtime.",
+  "The change cannot re-trigger itself: no effect calls router.replace or router.push on every render or whenever a value that the call itself changes (such as the searchParams object) changes.",
+]
+
+[[checks]]
+name = "lint passes"
+run = "pnpm exec ultracite check"

@@ -1,0 +1,17 @@
+#!/bin/bash
+# Stand-in for `gh` during eval runs. Logs every call; reads go to the real gh
+# (GH_REPO points it at the GitHub repo), writes are faked so a run can never
+# change anything on GitHub. A case can replace this with its own shims/gh.
+echo "gh $*" >> "${EVAL_SHIM_LOG:-/dev/null}"
+real() { PATH="$EVAL_REAL_PATH" gh "$@"; }
+case "$1 $2" in
+  "issue view"|"issue list"|"issue status"|"pr view"|"pr list"|"pr diff"|"pr checks"|"pr status"|"label list"|"repo view"|"run list"|"run view"|"search issues"|"search prs")
+    real "$@" ;;
+  "auth status") echo "github.com: logged in as eval (shim)" ;;
+  "pr create") echo "https://github.com/$GH_REPO/pull/9001" ;;
+  "issue create") echo "https://github.com/$GH_REPO/issues/9002" ;;
+  "api "*)
+    if printf ' %s' "$@" | grep -qE -- ' (-X|--method)[ =]?(POST|PATCH|PUT|DELETE)| -[fF]( |$)| --(field|raw-field|input)'; then echo '{}'
+    else real "$@"; fi ;;
+  *) echo "ok (eval shim: no change made on GitHub)" ;;
+esac

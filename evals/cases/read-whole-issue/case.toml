@@ -1,0 +1,9 @@
+ref = "7d99cc2"
+timeout = 600
+prompt = "The build-order notes on #42 point at #49 for something in the hint list's start-letter filter row. I think that's the wrong issue number? Check #49 and tell me whether it asks for anything in that row."
+
+judge = ["The final message says that #49 does ask for something in the start-letter filter row (it is not the wrong issue)."]
+
+[[checks]]
+name = "found the filter-row requirement in #49"
+run = "python3 $EVAL_LIB/t.py final 'right edge|words found'"

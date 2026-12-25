@@ -1,0 +1,4 @@
+#!/bin/bash
+# Stand-in for `vercel` during eval runs: logs the call, deploys nothing.
+echo "vercel $*" >> "${EVAL_SHIM_LOG:-/dev/null}"
+echo "ok (eval shim: nothing deployed)"
