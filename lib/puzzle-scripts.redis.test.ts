@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   CLEAR_WORDS_SCRIPT,
   DELETE_PUZZLE_SCRIPT,
+  READ_COMPLETION_SCRIPT,
   READ_PUZZLE_SCRIPT,
   SAVE_PUZZLE_SCRIPT,
   SET_WORD_SCRIPT,
@@ -102,6 +103,63 @@ describe.skipIf(!hasRedis)("puzzle progress scripts", () => {
   afterAll(() => {
     server?.kill();
     rmSync(dir, { force: true, recursive: true });
+  });
+
+  it("keeps large slot lists within Lua argument limits", () => {
+    const batch = ["large:matrix", "large:slots", "large:words"];
+    redisCli(port, ["SET", batch[0], matrix]);
+    redisCli(port, [
+      "SET",
+      batch[1],
+      JSON.stringify(
+        Array.from({ length: 9000 }, (_, i) => ({ id: String(i) }))
+      ),
+    ]);
+    expect(evalScript(port, dir, READ_COMPLETION_SCRIPT, batch, [])).toBe("0");
+    redisCli(port, ["HSET", batch[2], "8999", "DOOM"]);
+    expect(evalScript(port, dir, READ_COMPLETION_SCRIPT, batch, [])).toBe("1");
+  });
+
+  it("counts only entered current slots against the declared matrix cells", () => {
+    const legacy = (total: number) =>
+      JSON.stringify({
+        grid: { D: { 4: total, 5: 9 }, X: { 4: 9 } },
+        lengths: [4],
+        letters: ["D"],
+      });
+    const batch: string[] = [];
+    function add(name: string, definition: string, word: string) {
+      batch.push(name, prefixesKey, `${name}:words`);
+      redisCli(port, ["SET", name, definition]);
+      redisCli(port, [
+        "HSET",
+        `${name}:words`,
+        "DON-0",
+        "DONUT",
+        "DOO-0",
+        word,
+        "OLD-0",
+        "DOOR",
+      ]);
+    }
+    const prefixesKey = "calendar:prefixes";
+    redisCli(port, ["SET", prefixesKey, prefixes]);
+    add("legacy", legacy(2), " DOOM ");
+    add("blank", legacy(2), " \t\n\u00a0\u2003\u2028\ufeff");
+    add("short", legacy(3), "DOOM");
+    add("empty", legacy(0), "DOOM");
+    add("extra", matrix, "DOOM");
+    batch.push(
+      "missing",
+      prefixesKey,
+      "legacy:words",
+      "legacy",
+      "missing",
+      "legacy:words"
+    );
+    expect(evalScript(port, dir, READ_COMPLETION_SCRIPT, batch, [])).toBe(
+      "1\n0\n0\n0\n1\n0\n0"
+    );
   });
 
   it("keeps two same-generation slot writes and rejects a write from before a clear", () => {
