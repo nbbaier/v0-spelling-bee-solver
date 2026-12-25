@@ -17,8 +17,23 @@ export function isPangram(word: string, letterSet: string): boolean {
 
 /** Completion follows the same entered-word and matrix totals as progress. */
 export function isPuzzleComplete(puzzle: Puzzle): boolean {
-  const { foundWords, totalWords } = derive(puzzle);
-  return totalWords > 0 && foundWords >= totalWords;
+  let totalWords = 0;
+  for (const letter of puzzle.startLetters) {
+    for (const len of puzzle.lengths) {
+      totalWords += puzzle.grid[letter]?.[len] ?? 0;
+    }
+  }
+  if (totalWords <= 0 || totalWords > puzzle.hints.length) {
+    return false;
+  }
+
+  let foundWords = 0;
+  for (const slot of puzzle.hints) {
+    if (slot.word?.trim()) {
+      foundWords += 1;
+    }
+  }
+  return foundWords >= totalWords;
 }
 
 /** Running counts of found vs remaining answers, by start letter and word length. */

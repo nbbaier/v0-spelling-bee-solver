@@ -1,6 +1,5 @@
 import "server-only";
 import { assemblePuzzle, type StoredMatrix } from "./assemble-puzzle";
-import { isPuzzleComplete } from "./derive";
 import { isSampleId, keys } from "./keys";
 import {
   normalizeCenterLetter,
@@ -15,6 +14,14 @@ export type ProgressWrite =
   | { applied: false }
   | { applied: true; puzzle: Puzzle | null };
 
+const READ_WORDS = `
+local flat = redis.call('HGETALL', KEYS[3])
+local words = {}
+for index = 1, #flat, 2 do
+  words[flat[index]] = flat[index + 1]
+end
+`;
+
 /** Reads the definition, entered words, and generation in one step. */
 export const READ_PUZZLE_SCRIPT = `
 local matrix = redis.call('GET', KEYS[1])
@@ -22,11 +29,7 @@ local prefixes = redis.call('GET', KEYS[2])
 if (not matrix) or (not prefixes) then
   return 'null'
 end
-local flat = redis.call('HGETALL', KEYS[3])
-local words = {}
-for index = 1, #flat, 2 do
-  words[flat[index]] = flat[index + 1]
-end
+${READ_WORDS}
 local gen = redis.call('GET', KEYS[4])
 return cjson.encode({
   matrix = cjson.decode(matrix),
@@ -106,8 +109,9 @@ if ARGV[3] ~= '' then
 end
 if ARGV[4] ~= '' then redis.call('SADD', KEYS[5], ARGV[4]) end
 if ARGV[5] ~= '' then redis.call('SREM', KEYS[5], ARGV[5]) end
-redis.call('INCR', KEYS[4])
-return 1
+local generation = redis.call('INCR', KEYS[4])
+${READ_WORDS}
+return cjson.encode({ generation = generation, words = words })
 `;
 
 function progressKeys(date: string): string[] {
@@ -192,25 +196,27 @@ export async function savePuzzle(
   const existing = await redis.get<HintSlot[]>(keys.prefixes(date));
   const { removedIds, slots } = reuseSlotIds(existing, hints);
   const stored = normalizeCenterLetter(matrix);
-  const landed = await redis.eval<string[], number>(
-    SAVE_PUZZLE_SCRIPT,
-    progressKeys(date),
-    [
-      JSON.stringify(stored),
-      JSON.stringify(slots),
-      removedIds.join("\n"),
-      isSampleId(date) ? "" : date,
-      "",
-    ]
+  const snapshot = readSnapshot(
+    await redis.eval<string[], unknown>(
+      SAVE_PUZZLE_SCRIPT,
+      progressKeys(date),
+      [
+        JSON.stringify(stored),
+        JSON.stringify(slots),
+        removedIds.join("\n"),
+        isSampleId(date) ? "" : date,
+        "",
+      ]
+    )
   );
-  if (!writeLanded(landed)) {
+  const generation = parseGeneration(snapshot?.generation);
+  if (!(snapshot?.words && generation)) {
     throw new Error("Could not save that puzzle.");
   }
-  const puzzle = await getPuzzle(date);
-  if (!puzzle) {
-    throw new Error("Saved puzzle could not be read back.");
-  }
-  return puzzle;
+  return {
+    ...assemblePuzzle(date, stored, slots, snapshot.words),
+    generation,
+  };
 }
 
 async function writeProgress(
@@ -294,15 +300,83 @@ export async function listDates(): Promise<string[]> {
   return (dates ?? []).sort().reverse();
 }
 
+// Bound the work Redis performs atomically while letting the SDK pipeline batches.
+const COMPLETION_BATCH_SIZE = 32;
+
+/** One flag per matrix/prefixes/words triple, in input order. Mirrors derive. */
+export const READ_COMPLETION_SCRIPT = `
+-- Lua %s alone misses non-ASCII whitespace recognized by String.trim().
+local function entered(word)
+  if not word then return false end
+  if word:find('[A-Za-z]') then return true end
+  word = word:gsub('%s', '')
+  for _, space in ipairs({ '\u00a0', '\u1680', '\u2000', '\u2001', '\u2002', '\u2003',
+      '\u2004', '\u2005', '\u2006', '\u2007', '\u2008', '\u2009', '\u200a', '\u2028',
+      '\u2029', '\u202f', '\u205f', '\u3000', '\ufeff' }) do
+    word = word:gsub(space, '')
+  end
+  return word ~= ''
+end
+
+local function complete(i)
+  local matrix = redis.call('GET', KEYS[i])
+  local prefixes = redis.call('GET', KEYS[i + 1])
+  if not matrix or not prefixes then return 0 end
+
+  matrix = cjson.decode(matrix)
+  local letters = matrix.startLetters
+  if not letters or letters == cjson.null then letters = matrix.letters end
+  local total = 0
+  for _, letter in ipairs(letters or {}) do
+    local row = matrix.grid[letter] or {}
+    for _, length in ipairs(matrix.lengths) do
+      total = total + (row[tostring(length)] or 0)
+    end
+  end
+  if total <= 0 then return 0 end
+
+  local ids = {}
+  for _, slot in ipairs(cjson.decode(prefixes)) do
+    ids[#ids + 1] = slot.id
+  end
+  if #ids < total then return 0 end
+  local found = 0
+  -- Bound unpack even when a pasted puzzle has thousands of slots.
+  local chunk = 512
+  for first = 1, #ids, chunk do
+    local last = math.min(first + chunk - 1, #ids)
+    local words = redis.call('HMGET', KEYS[i + 2], unpack(ids, first, last))
+    for _, word in ipairs(words) do
+      if entered(word) then found = found + 1 end
+      if found >= total then return 1 end
+    end
+  end
+  return 0
+end
+
+local flags = {}
+for i = 1, #KEYS, 3 do flags[#flags + 1] = complete(i) end
+return flags
+`;
+
 /** Derives calendar completion from existing progress, including older puzzles. */
 export async function listPuzzleDates(): Promise<PuzzleDates> {
   const dates = await listDates();
-  const puzzles = await Promise.all(dates.map(getPuzzle));
+  const batches: Promise<number[]>[] = [];
+  for (let i = 0; i < dates.length; i += COMPLETION_BATCH_SIZE) {
+    const batch = dates.slice(i, i + COMPLETION_BATCH_SIZE);
+    const batchKeys = batch.flatMap((date) => [
+      keys.matrix(date),
+      keys.prefixes(date),
+      keys.words(date),
+    ]);
+    batches.push(
+      redis.eval<string[], number[]>(READ_COMPLETION_SCRIPT, batchKeys, [])
+    );
+  }
+  const flags = (await Promise.all(batches)).flat();
   return {
-    completedDates: dates.filter((_, index) => {
-      const puzzle = puzzles[index];
-      return puzzle !== null && isPuzzleComplete(puzzle);
-    }),
+    completedDates: dates.filter((_, index) => flags[index] === 1),
     dates,
   };
 }
