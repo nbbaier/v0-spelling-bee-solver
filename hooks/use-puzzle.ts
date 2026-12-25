@@ -212,7 +212,10 @@ export function usePuzzle(date: string) {
                 .sort()
                 .reverse(),
             }));
-            await reloadDates();
+            // With a cold index, updateDates already fetched the saved dates.
+            if (datesReady) {
+              await reloadDates();
+            }
           }
           return id;
         } finally {
@@ -224,6 +227,7 @@ export function usePuzzle(date: string) {
     [
       beginSaving,
       date,
+      datesReady,
       endSaving,
       enqueue,
       globalMutate,
