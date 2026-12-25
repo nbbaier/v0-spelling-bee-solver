@@ -112,6 +112,76 @@ describe("usePuzzle overlapping word entry", () => {
     );
   });
 
+  it.each([true, false])(
+    "reuses the dates index across queued edits (loaded before first write: %s)",
+    async (loaded) => {
+      const initial = Promise.withResolvers<Response>();
+      const first = Promise.withResolvers<void>();
+      const other = "2024-01-02";
+      const index = { completedDates: [other], dates: [BASE.date, other] };
+      let reads = 0;
+      vi.stubGlobal("fetch", (url: string) => {
+        if (url.endsWith("/dates")) {
+          reads += 1;
+          return reads === 1 ? initial.promise : Response.json(index);
+        }
+        return Response.json({ puzzle: url.endsWith(other) ? null : BASE });
+      });
+      setWordAction.mockImplementationOnce(async () => {
+        await first.promise;
+        words["DON-0"] = "DONUT";
+        return { applied: true, puzzle: puzzleWith(words) };
+      });
+      const root = createRoot(document.createElement("div"));
+      let calendar: string[] = [];
+      function Probe() {
+        const next = usePuzzle(BASE.date);
+        const sibling = usePuzzle(other);
+        useEffect(() => {
+          api = next;
+          calendar = sibling.completedDates;
+        });
+        return null;
+      }
+      try {
+        await act(() => {
+          root.render(
+            <SWRConfig value={{ provider: () => new Map() }}>
+              <Probe />
+            </SWRConfig>
+          );
+        });
+        expect(api?.datesReady).toBe(false);
+        let pending: Promise<unknown> | undefined;
+        await act(() => {
+          pending = Promise.all([
+            api?.setWord("DON-0", "DONUT"),
+            api?.setWord("DOO-0", "DOOM"),
+          ]);
+          if (loaded) {
+            initial.resolve(Response.json(index));
+          }
+        });
+        expect(setWordAction).toHaveBeenCalledTimes(1);
+        if (loaded) {
+          expect(api?.completedDates).toContain(BASE.date);
+          expect(calendar).toEqual([other]);
+        }
+        await act(async () => {
+          first.resolve();
+          await pending;
+          if (!loaded) {
+            initial.resolve(Response.json(index));
+          }
+        });
+        expect(reads).toBe(loaded ? 1 : 2);
+        expect(calendar).toEqual([other, BASE.date]);
+      } finally {
+        await act(() => root.unmount());
+      }
+    }
+  );
+
   it("keeps both words when two slots are saved before either request finishes", async () => {
     const container = document.createElement("div");
     const root = createRoot(container);
