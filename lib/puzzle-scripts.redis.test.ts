@@ -105,6 +105,21 @@ describe.skipIf(!hasRedis)("puzzle progress scripts", () => {
     rmSync(dir, { force: true, recursive: true });
   });
 
+  it("keeps large slot lists within Lua argument limits", () => {
+    const batch = ["large:matrix", "large:slots", "large:words"];
+    redisCli(port, ["SET", batch[0], matrix]);
+    redisCli(port, [
+      "SET",
+      batch[1],
+      JSON.stringify(
+        Array.from({ length: 9000 }, (_, i) => ({ id: String(i) }))
+      ),
+    ]);
+    expect(evalScript(port, dir, READ_COMPLETION_SCRIPT, batch, [])).toBe("0");
+    redisCli(port, ["HSET", batch[2], "8999", "DOOM"]);
+    expect(evalScript(port, dir, READ_COMPLETION_SCRIPT, batch, [])).toBe("1");
+  });
+
   it("counts only entered current slots against the declared matrix cells", () => {
     const legacy = (total: number) =>
       JSON.stringify({

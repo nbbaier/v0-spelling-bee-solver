@@ -332,9 +332,15 @@ local function complete(i)
   end
   if #ids < total then return 0 end
   local found = 0
-  for _, word in ipairs(redis.call('HMGET', KEYS[i + 2], unpack(ids))) do
-    if entered(word) then found = found + 1 end
-    if found >= total then return 1 end
+  -- Bound unpack even when a pasted puzzle has thousands of slots.
+  local chunk = 512
+  for first = 1, #ids, chunk do
+    local last = math.min(first + chunk - 1, #ids)
+    local words = redis.call('HMGET', KEYS[i + 2], unpack(ids, first, last))
+    for _, word in ipairs(words) do
+      if entered(word) then found = found + 1 end
+      if found >= total then return 1 end
+    end
   end
   return 0
 end
