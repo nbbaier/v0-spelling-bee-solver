@@ -20,6 +20,10 @@ Routes: `app/page.tsx` redirects to a date, `app/[date]/page.tsx` renders it, an
 
 `pnpm check` runs ultracite, `tsc --noEmit`, then vitest. CI runs it on every PR. Tests sit next to their modules as `lib/*.test.ts`. `pnpm fix` auto-formats.
 
+## Layout screenshots
+
+With Google Chrome installed and the app running locally, run `pnpm screenshots` (or `PORT=3219 pnpm screenshots` for a different port). It prints temporary PNG paths for four viewport widths from one Chrome session. It serves the built-in sample and an empty date index in the browser, so use it for layout checks only. Verify live persistence separately.
+
 ## Shell commands
 
 Permission rules match simple commands. These shapes stall on an approval prompt even when the command inside is already allowed:
