@@ -53,11 +53,13 @@ export function usePuzzle(date: string) {
   });
   // The date index is one shared cache entry, so the saved-vs-unsaved answer is
   // the same no matter which date is currently active.
+  // Only the empty sample shows a date picker, in the setup panel.
+  const needsDates = !isSampleId(date) || data?.puzzle === null;
   const {
     data: datesData,
     error: datesErrorRaw,
     mutate: reloadDates,
-  } = useSWR<PuzzleDates>(DATES_KEY, fetcher, {
+  } = useSWR<PuzzleDates>(needsDates ? DATES_KEY : null, fetcher, {
     revalidateOnFocus: false,
   });
 
@@ -217,7 +219,10 @@ export function usePuzzle(date: string) {
                 .sort()
                 .reverse(),
             }));
-            await reloadDates();
+            // With a cold index, updateDates already fetched the saved dates.
+            if (datesReady) {
+              await reloadDates();
+            }
           }
           return id;
         } finally {
@@ -229,6 +234,7 @@ export function usePuzzle(date: string) {
     [
       beginSaving,
       date,
+      datesReady,
       endSaving,
       enqueue,
       globalMutate,

@@ -104,8 +104,12 @@ function SlotInput({
       return;
     }
     setError(null);
-    onSetWord(slot.id, trimmed.length > 0 ? trimmed : null);
-  }, [onSetWord, slot.id, validate, value]);
+    setValue(trimmed);
+    if (trimmed === (slot.word ?? "").trim().toUpperCase()) {
+      return;
+    }
+    onSetWord(slot.id, trimmed || null);
+  }, [onSetWord, slot.id, slot.word, validate, value]);
 
   const handleDelete = useCallback(() => {
     setValue("");

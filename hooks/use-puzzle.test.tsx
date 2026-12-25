@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import { act, useEffect } from "react";
+import { act, useCallback, useEffect } from "react";
 
 (
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -9,6 +9,7 @@ import { act, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { SWRConfig } from "swr";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { HintsList } from "@/components/hints-list";
 import type { Puzzle } from "@/lib/types";
 import { usePuzzle } from "./use-puzzle";
 
@@ -181,6 +182,88 @@ describe("usePuzzle overlapping word entry", () => {
       }
     }
   );
+
+  it.each([
+    [null, "", ""],
+    [null, "   ", ""],
+    ["DONUT", "DONUT", "DONUT"],
+    ["DONUT", " donut ", "DONUT"],
+    ["DONUT", " donny ", "DONNY"],
+    ["DONUT", "", ""],
+  ] as const)("blurs %j edited to %j", async (stored, draft, expected) => {
+    if (stored) {
+      words["DON-0"] = stored;
+    }
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+    let pending: Promise<void> | undefined;
+    function Probe() {
+      const { puzzle, setWord } = usePuzzle(BASE.date);
+      const save = useCallback(
+        (id: string, word: string | null) => {
+          pending = setWord(id, word);
+          return pending;
+        },
+        [setWord]
+      );
+      return (
+        puzzle && (
+          <HintsList
+            allowedLetters={[...BASE.letterSet]}
+            availableLengthsByLetter={{}}
+            centerLetter={BASE.centerLetter}
+            hints={puzzle.hints}
+            letterSet={BASE.letterSet}
+            onClearWords={vi.fn()}
+            onSetWord={save}
+          />
+        )
+      );
+    }
+    try {
+      await act(() => {
+        root.render(
+          <SWRConfig value={{ provider: () => new Map() }}>
+            <Probe />
+          </SWRConfig>
+        );
+      });
+      const input = container.querySelector<HTMLInputElement>(
+        'input[aria-label="DON word"]'
+      );
+      if (!input) {
+        throw new Error("Missing hint");
+      }
+      await act(() => {
+        input.focus();
+        Object.getOwnPropertyDescriptor(
+          HTMLInputElement.prototype,
+          "value"
+        )?.set?.call(input, draft);
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      await act(async () => {
+        input.blur();
+        await pending;
+      });
+      if (expected === (stored ?? "")) {
+        expect(setWordAction).not.toHaveBeenCalled();
+      } else {
+        expect(setWordAction).toHaveBeenCalledTimes(1);
+        expect(setWordAction).toHaveBeenCalledWith(
+          BASE.date,
+          "DON-0",
+          expected || null,
+          0
+        );
+      }
+      expect(input.value).toBe(expected);
+    } finally {
+      await act(() => root.unmount());
+      container.remove();
+    }
+  });
 
   it("keeps both words when two slots are saved before either request finishes", async () => {
     const container = document.createElement("div");
@@ -424,6 +507,58 @@ describe("usePuzzle overlapping word entry", () => {
     root.unmount();
   });
 
+  it.each(["cold", "warm"])(
+    "refreshes the %s date index once after saving",
+    async (cache) => {
+      const other = "2023-12-31";
+      let reads = 0;
+      savePuzzleAction.mockResolvedValueOnce(BASE);
+      vi.stubGlobal("fetch", (url: string) => {
+        if (url !== "/api/puzzle/dates") {
+          return Response.json({ puzzle: null });
+        }
+        reads += 1;
+        if (reads === 1 && cache === "cold") {
+          return new Promise<Response>(() => {
+            /* Keep the initial request pending through the save. */
+          });
+        }
+        return Response.json({
+          completedDates: [other],
+          dates: reads === 1 ? [other] : [BASE.date, other],
+        });
+      });
+      const root = createRoot(document.createElement("div"));
+      function Probe() {
+        const next = usePuzzle(BASE.date);
+        useEffect(() => {
+          api = next;
+        });
+        return null;
+      }
+
+      try {
+        await act(() => {
+          root.render(
+            <SWRConfig value={{ provider: () => new Map() }}>
+              <Probe />
+            </SWRConfig>
+          );
+        });
+        expect(api?.datesReady).toBe(cache === "warm");
+        expect(reads).toBe(1);
+        await act(async () => {
+          await api?.savePuzzle(BASE, BASE.hints);
+        });
+        expect(reads).toBe(2);
+        expect(api?.dates).toEqual([BASE.date, other]);
+        expect(api?.completedDates).toEqual([other]);
+      } finally {
+        await act(() => root.unmount());
+      }
+    }
+  );
+
   it("keeps a word typed after a recreated puzzle appears and before its dates finish refreshing", async () => {
     generation = 1;
     const datesGate: {
@@ -524,3 +659,57 @@ describe("usePuzzle overlapping word entry", () => {
     root.unmount();
   });
 });
+
+it.each([
+  { date: "sample", expected: 0, saved: true },
+  { date: "sample", expected: 1, saved: false },
+  { date: BASE.date, expected: 1, saved: true },
+])(
+  "loads the date index for $date when needed (saved=$saved)",
+  async ({ date, saved, expected }) => {
+    const index = "/api/puzzle/dates";
+    const request = vi.fn(async (url: string) =>
+      Response.json(
+        url === index
+          ? { completedDates: [], dates: [BASE.date] }
+          : { puzzle: saved ? { ...BASE, date } : null }
+      )
+    );
+    vi.stubGlobal("fetch", request);
+    const root = createRoot(document.createElement("div"));
+    let api!: ReturnType<typeof usePuzzle>;
+    function Probe() {
+      api = usePuzzle(date);
+      return null;
+    }
+    try {
+      await act(() => {
+        root.render(
+          <SWRConfig value={{ provider: () => new Map() }}>
+            <Probe />
+          </SWRConfig>
+        );
+      });
+      expect(request).toHaveBeenCalledTimes(1 + expected);
+      expect(request).toHaveBeenCalledWith(`/api/puzzle?date=${date}`);
+      expect(api.puzzle?.date ?? null).toBe(saved ? date : null);
+      expect(request.mock.calls.filter(([url]) => url === index)).toHaveLength(
+        expected
+      );
+      expect(api.datesReady).toBe(expected === 1);
+      if (date === "sample" && saved) {
+        await act(async () => {
+          await api.deletePuzzle();
+        });
+        expect(api.puzzle).toBeNull();
+        expect(api.dates).toEqual([BASE.date]);
+        expect(
+          request.mock.calls.filter(([url]) => url === index)
+        ).toHaveLength(1);
+      }
+    } finally {
+      await act(() => root.unmount());
+      vi.unstubAllGlobals();
+    }
+  }
+);
