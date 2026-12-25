@@ -1,102 +1,45 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { StoredMatrix } from "./assemble-puzzle";
-import { listPuzzleDates, savePuzzle } from "./puzzle-store";
+import {
+  listPuzzleDates,
+  READ_COMPLETION_SCRIPT,
+  savePuzzle,
+} from "./puzzle-store";
 import { redis } from "./redis";
-import type { HintSlot, MatrixData } from "./types";
+import type { MatrixData } from "./types";
 
 vi.mock("./redis", () => ({
   redis: { eval: vi.fn(), get: vi.fn(), hgetall: vi.fn(), smembers: vi.fn() },
 }));
-
-const MATRIX: StoredMatrix = {
-  centerLetter: "O",
-  grid: { D: { 4: 2 } },
-  lengths: [4],
-  // Calendar status must work with legacy saved puzzles too.
-  letters: ["D"],
-};
-const PREFIXES: HintSlot[] = [
-  { id: "DOO-0", prefix: "DOO", word: null },
-  { id: "DOO-1", prefix: "DOO", word: null },
-];
-
-function snapshotFor(
-  words: Record<string, string>,
-  prefixes: HintSlot[] = PREFIXES,
-  matrix: StoredMatrix | null = MATRIX
-) {
-  if (!matrix) {
-    return "null";
-  }
-  return {
-    generation: "0",
-    matrix,
-    prefixes,
-    words,
-  };
-}
 
 describe("listPuzzleDates", () => {
   beforeEach(() => {
     vi.resetAllMocks();
   });
 
-  it("includes completion for saved puzzles in newest-first order", async () => {
-    vi.mocked(redis.smembers).mockResolvedValue(["2024-01-01", "2024-01-02"]);
-    vi.mocked(redis.eval).mockImplementation((_script, redisKeys) => {
-      const [matrixKey] = redisKeys as string[];
-      const [, date] = matrixKey.split(":");
-      return Promise.resolve(
-        snapshotFor(
-          date === "2024-01-01"
-            ? { "DOO-0": "DOOR", "DOO-1": "DOOM" }
-            : { "DOO-0": "DOOR" }
-        )
-      );
-    });
+  it("maps bounded batches back to newest-first dates", async () => {
+    const dates = Array.from({ length: 33 }, (_, i) =>
+      new Date(Date.UTC(2024, 0, i + 1)).toISOString().slice(0, 10)
+    );
+    vi.mocked(redis.smembers).mockResolvedValue([...dates]);
+    vi.mocked(redis.eval)
+      .mockResolvedValueOnce([1, ...new Array(31).fill(0)])
+      .mockResolvedValueOnce([1]);
 
     await expect(listPuzzleDates()).resolves.toEqual({
-      completedDates: ["2024-01-01"],
-      dates: ["2024-01-02", "2024-01-01"],
+      completedDates: ["2024-02-02", "2024-01-01"],
+      dates: dates.reverse(),
     });
-  });
-
-  it("ignores blank words and words for slots outside the current definition", async () => {
-    vi.mocked(redis.smembers).mockResolvedValue(["2024-01-01"]);
-    vi.mocked(redis.eval).mockResolvedValue(
-      snapshotFor({
-        "DOO-0": "DOOR",
-        "DOO-1": "   ",
-        "OLD-0": "DOOM",
-      })
+    expect(redis.eval).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(redis.eval).mock.calls[0][1]).toHaveLength(96);
+    expect(redis.eval).toHaveBeenLastCalledWith(
+      READ_COMPLETION_SCRIPT,
+      [
+        "sbs:2024-01-01:matrix",
+        "sbs:2024-01-01:prefixes",
+        "sbs:2024-01-01:words",
+      ],
+      []
     );
-
-    expect((await listPuzzleDates()).completedDates).toEqual([]);
-  });
-
-  it("uses the matrix total when a scrape has fewer hint slots than answers", async () => {
-    vi.mocked(redis.smembers).mockResolvedValue(["2024-01-01"]);
-    vi.mocked(redis.eval).mockResolvedValue(
-      snapshotFor({ "DOO-0": "DOOR" }, PREFIXES.slice(0, 1))
-    );
-
-    expect((await listPuzzleDates()).completedDates).toEqual([]);
-  });
-
-  it("does not mark missing or empty definitions complete", async () => {
-    vi.mocked(redis.smembers).mockResolvedValue(["2024-01-01", "2024-01-02"]);
-    vi.mocked(redis.eval).mockImplementation((_script, redisKeys) => {
-      const [matrixKey] = redisKeys as string[];
-      const [, date] = matrixKey.split(":");
-      if (date === "2024-01-01") {
-        return Promise.resolve("null");
-      }
-      return Promise.resolve(
-        snapshotFor({}, PREFIXES, { ...MATRIX, grid: {} })
-      );
-    });
-
-    expect((await listPuzzleDates()).completedDates).toEqual([]);
   });
 
   it("returns an empty index without fetching puzzles when nothing is saved", async () => {
