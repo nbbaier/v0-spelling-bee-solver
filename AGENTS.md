@@ -20,6 +20,13 @@ Routes: `app/page.tsx` redirects to a date, `app/[date]/page.tsx` renders it, an
 
 `pnpm check` runs ultracite, `tsc --noEmit`, then vitest. CI runs it on every PR. Tests sit next to their modules as `lib/*.test.ts`. `pnpm fix` auto-formats.
 
+## Shell commands
+
+Permission rules match simple commands. These shapes stall on an approval prompt even when the command inside is already allowed:
+
+- Don't prefix a command with `cd <repo path>`. The shell starts in the repo root; to work elsewhere, pass the path as an argument (`git -C <dir>`, `--out /tmp/x`).
+- Don't wrap `gh` in a `for` loop. Read several issues with the single `gh issue list` call in `docs/agents/issue-tracker.md`.
+
 ## Docs
 
 - `GLOSSARY.md`: domain terms (letter set, matrix, prefix grain, room). Use its vocabulary.
