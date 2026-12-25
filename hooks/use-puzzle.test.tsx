@@ -354,6 +354,58 @@ describe("usePuzzle overlapping word entry", () => {
     root.unmount();
   });
 
+  it.each(["cold", "warm"])(
+    "refreshes the %s date index once after saving",
+    async (cache) => {
+      const other = "2023-12-31";
+      let reads = 0;
+      savePuzzleAction.mockResolvedValueOnce(BASE);
+      vi.stubGlobal("fetch", (url: string) => {
+        if (url !== "/api/puzzle/dates") {
+          return Response.json({ puzzle: null });
+        }
+        reads += 1;
+        if (reads === 1 && cache === "cold") {
+          return new Promise<Response>(() => {
+            /* Keep the initial request pending through the save. */
+          });
+        }
+        return Response.json({
+          completedDates: [other],
+          dates: reads === 1 ? [other] : [BASE.date, other],
+        });
+      });
+      const root = createRoot(document.createElement("div"));
+      function Probe() {
+        const next = usePuzzle(BASE.date);
+        useEffect(() => {
+          api = next;
+        });
+        return null;
+      }
+
+      try {
+        await act(() => {
+          root.render(
+            <SWRConfig value={{ provider: () => new Map() }}>
+              <Probe />
+            </SWRConfig>
+          );
+        });
+        expect(api?.datesReady).toBe(cache === "warm");
+        expect(reads).toBe(1);
+        await act(async () => {
+          await api?.savePuzzle(BASE, BASE.hints);
+        });
+        expect(reads).toBe(2);
+        expect(api?.dates).toEqual([BASE.date, other]);
+        expect(api?.completedDates).toEqual([other]);
+      } finally {
+        await act(() => root.unmount());
+      }
+    }
+  );
+
   it("keeps a word typed after a recreated puzzle appears and before its dates finish refreshing", async () => {
     generation = 1;
     const datesGate: {
