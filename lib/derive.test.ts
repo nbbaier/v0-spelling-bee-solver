@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { derive, isPangram } from "./derive";
+import { derive, isPangram, isPuzzleComplete } from "./derive";
 import type { Puzzle } from "./types";
 
 // Characterization test for progress derivation: totals come from the grid,
@@ -87,5 +87,34 @@ describe("derive pangramsFound", () => {
 
   it("is 0 when the letter set is unknown", () => {
     expect(derive(makePuzzle(["GROUNDING"], "")).pangramsFound).toBe(0);
+  });
+});
+
+describe("isPuzzleComplete", () => {
+  it("matches progress for sparse grids, blank slots and surplus entries", () => {
+    const words = [
+      " door ",
+      "ODOR",
+      "DOING",
+      null,
+      "",
+      " \t ",
+      "ROUNDING",
+      "extra",
+    ];
+    for (let count = 0; count <= words.length; count += 1) {
+      const puzzle = makePuzzle(words.slice(0, count));
+      puzzle.startLetters.push("G");
+      puzzle.grid.D[8] = 1;
+      puzzle.grid.R = { 4: 1 };
+      const { foundWords, totalWords } = derive(puzzle);
+      expect(isPuzzleComplete(puzzle)).toBe(
+        totalWords > 0 && foundWords >= totalWords
+      );
+    }
+  });
+
+  it("requires a positive matrix total even with entered words", () => {
+    expect(isPuzzleComplete({ ...makePuzzle(["DOOR"]), grid: {} })).toBe(false);
   });
 });

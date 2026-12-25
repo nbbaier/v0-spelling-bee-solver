@@ -4,8 +4,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
+  CLEAR_SLOTS_SCRIPT,
   CLEAR_WORDS_SCRIPT,
   DELETE_PUZZLE_SCRIPT,
+  READ_COMPLETION_SCRIPT,
   READ_PUZZLE_SCRIPT,
   SAVE_PUZZLE_SCRIPT,
   SET_WORD_SCRIPT,
@@ -104,34 +106,123 @@ describe.skipIf(!hasRedis)("puzzle progress scripts", () => {
     rmSync(dir, { force: true, recursive: true });
   });
 
+  function snapshot(script = READ_PUZZLE_SCRIPT, args: string[] = []) {
+    return JSON.parse(evalScript(port, dir, script, keys, args));
+  }
+
+  it("returns the remaining words after selective clears and single-word removal", () => {
+    redisCli(port, ["FLUSHDB"]);
+    redisCli(port, ["MSET", keys[0], matrix, keys[1], prefixes]);
+    expect(snapshot(SET_WORD_SCRIPT, ["0", "DON-0", "DONUT"])).toEqual(
+      snapshot()
+    );
+    expect(snapshot(SET_WORD_SCRIPT, ["0", "DOO-0", "DOOM"])).toEqual(
+      snapshot()
+    );
+    expect(snapshot(CLEAR_SLOTS_SCRIPT, ["0", "DON-0"])).toEqual(snapshot());
+    expect(redisCli(port, ["HGETALL", keys[2]])).toBe("DOO-0\nDOOM");
+    expect(snapshot(SET_WORD_SCRIPT, ["1", "DOO-0", ""])).toEqual(snapshot());
+    expect(redisCli(port, ["EXISTS", keys[2]])).toBe("0");
+  });
+
+  it("rejects missing matrices but still clears when only prefixes are missing", () => {
+    redisCli(port, ["FLUSHDB"]);
+    expect(evalScript(port, dir, CLEAR_WORDS_SCRIPT, keys, ["0"])).toBe("0");
+    redisCli(port, ["SET", keys[0], matrix]);
+    expect(
+      evalScript(port, dir, SET_WORD_SCRIPT, keys, ["0", "DON-0", "DONUT"])
+    ).toBe("0");
+    expect(evalScript(port, dir, CLEAR_WORDS_SCRIPT, keys, ["0"])).toBe("null");
+    expect(redisCli(port, ["GET", keys[3]])).toBe("1");
+  });
+
+  it("keeps large slot lists within Lua argument limits", () => {
+    const batch = ["large:matrix", "large:slots", "large:words"];
+    redisCli(port, ["SET", batch[0], matrix]);
+    redisCli(port, [
+      "SET",
+      batch[1],
+      JSON.stringify(
+        Array.from({ length: 9000 }, (_, i) => ({ id: String(i) }))
+      ),
+    ]);
+    expect(evalScript(port, dir, READ_COMPLETION_SCRIPT, batch, [])).toBe("0");
+    redisCli(port, ["HSET", batch[2], "8999", "DOOM"]);
+    expect(evalScript(port, dir, READ_COMPLETION_SCRIPT, batch, [])).toBe("1");
+  });
+
+  it("counts only entered current slots against the declared matrix cells", () => {
+    const legacy = (total: number) =>
+      JSON.stringify({
+        grid: { D: { 4: total, 5: 9 }, X: { 4: 9 } },
+        lengths: [4],
+        letters: ["D"],
+      });
+    const batch: string[] = [];
+    function add(name: string, definition: string, word: string) {
+      batch.push(name, prefixesKey, `${name}:words`);
+      redisCli(port, ["SET", name, definition]);
+      redisCli(port, [
+        "HSET",
+        `${name}:words`,
+        "DON-0",
+        "DONUT",
+        "DOO-0",
+        word,
+        "OLD-0",
+        "DOOR",
+      ]);
+    }
+    const prefixesKey = "calendar:prefixes";
+    redisCli(port, ["SET", prefixesKey, prefixes]);
+    add("legacy", legacy(2), " DOOM ");
+    add("blank", legacy(2), " \t\n\u00a0\u2003\u2028\ufeff");
+    add("short", legacy(3), "DOOM");
+    add("empty", legacy(0), "DOOM");
+    add("extra", matrix, "DOOM");
+    batch.push(
+      "missing",
+      prefixesKey,
+      "legacy:words",
+      "legacy",
+      "missing",
+      "legacy:words"
+    );
+    expect(evalScript(port, dir, READ_COMPLETION_SCRIPT, batch, [])).toBe(
+      "1\n0\n0\n0\n1\n0\n0"
+    );
+  });
+
   it("keeps two same-generation slot writes and rejects a write from before a clear", () => {
     redisCli(port, ["FLUSHDB"]);
     expect(
-      evalScript(port, dir, SAVE_PUZZLE_SCRIPT, keys, [
-        matrix,
-        prefixes,
-        "",
-        "2024-01-01",
-        "",
-      ])
-    ).toBe("1");
-    expect(
-      evalScript(port, dir, SET_WORD_SCRIPT, keys, ["1", "DON-0", "DONUT"])
-    ).toBe("1");
-    expect(
-      evalScript(port, dir, SET_WORD_SCRIPT, keys, ["1", "DOO-0", "DOOM"])
-    ).toBe("1");
+      JSON.parse(
+        evalScript(port, dir, SAVE_PUZZLE_SCRIPT, keys, [
+          matrix,
+          prefixes,
+          "",
+          "2024-01-01",
+          "",
+        ])
+      )
+    ).toEqual({ generation: 1, words: {} });
+    expect(snapshot(SET_WORD_SCRIPT, ["1", "DON-0", "DONUT"])).toEqual(
+      snapshot()
+    );
+    expect(snapshot(SET_WORD_SCRIPT, ["1", "DOO-0", "DOOM"])).toEqual(
+      snapshot()
+    );
     expect(redisCli(port, ["HGET", keys[2], "DON-0"])).toBe("DONUT");
     expect(redisCli(port, ["HGET", keys[2], "DOO-0"])).toBe("DOOM");
 
-    expect(evalScript(port, dir, CLEAR_WORDS_SCRIPT, keys, ["1"])).toBe("1");
+    expect(snapshot(CLEAR_WORDS_SCRIPT, ["1"])).toEqual(snapshot());
     expect(
       evalScript(port, dir, SET_WORD_SCRIPT, keys, ["1", "DON-0", "DONUT"])
     ).toBe("0");
     expect(redisCli(port, ["HGET", keys[2], "DON-0"])).toBe("");
-    expect(
-      evalScript(port, dir, SET_WORD_SCRIPT, keys, ["2", "DON-0", "DONUT"])
-    ).toBe("1");
+    expect(snapshot(SET_WORD_SCRIPT, ["2", "DON-0", "DONUT"])).toEqual(
+      snapshot()
+    );
     expect(redisCli(port, ["HGET", keys[2], "DON-0"])).toBe("DONUT");
   });
 
@@ -157,21 +248,23 @@ describe.skipIf(!hasRedis)("puzzle progress scripts", () => {
     expect(redisCli(port, ["SISMEMBER", keys[4], "2024-01-01"])).toBe("0");
 
     expect(
-      evalScript(port, dir, SAVE_PUZZLE_SCRIPT, keys, [
-        matrix,
-        prefixes,
-        "",
-        "2024-01-01",
-        "",
-      ])
-    ).toBe("1");
+      JSON.parse(
+        evalScript(port, dir, SAVE_PUZZLE_SCRIPT, keys, [
+          matrix,
+          prefixes,
+          "",
+          "2024-01-01",
+          "",
+        ])
+      )
+    ).toEqual({ generation: 2, words: {} });
     expect(redisCli(port, ["GET", keys[3]])).toBe("2");
     expect(
       evalScript(port, dir, SET_WORD_SCRIPT, keys, ["1", "DON-0", "DONUT"])
     ).toBe("0");
-    expect(
-      evalScript(port, dir, SET_WORD_SCRIPT, keys, ["2", "DON-0", "DONUT"])
-    ).toBe("1");
+    expect(snapshot(SET_WORD_SCRIPT, ["2", "DON-0", "DONUT"])).toEqual(
+      snapshot()
+    );
   });
 
   it("keeps a word on a slot the new definition still has and deletes the rest", () => {
@@ -187,14 +280,16 @@ describe.skipIf(!hasRedis)("puzzle progress scripts", () => {
     evalScript(port, dir, SET_WORD_SCRIPT, keys, ["1", "DOO-0", "DOOM"]);
     const kept = JSON.stringify([{ id: "DON-0", prefix: "DON", word: null }]);
     expect(
-      evalScript(port, dir, SAVE_PUZZLE_SCRIPT, keys, [
-        matrix,
-        kept,
-        "DOO-0",
-        "2024-01-01",
-        "",
-      ])
-    ).toBe("1");
+      JSON.parse(
+        evalScript(port, dir, SAVE_PUZZLE_SCRIPT, keys, [
+          matrix,
+          kept,
+          "DOO-0",
+          "2024-01-01",
+          "",
+        ])
+      )
+    ).toEqual({ generation: 2, words: { "DON-0": "DONUT" } });
     expect(redisCli(port, ["HGET", keys[2], "DON-0"])).toBe("DONUT");
     expect(redisCli(port, ["HGET", keys[2], "DOO-0"])).toBe("");
   });

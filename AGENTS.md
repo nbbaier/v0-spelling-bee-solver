@@ -18,7 +18,11 @@ Routes: `app/page.tsx` redirects to a date, `app/[date]/page.tsx` renders it, an
 
 ## Checks
 
-`pnpm check` runs ultracite, `tsc --noEmit`, then vitest. CI runs it on every PR. Tests sit next to their modules as `lib/*.test.ts`. `pnpm fix` auto-formats.
+- For repeated edits to one module in an interactive terminal, keep `pnpm test:watch lib/parse.test.ts` running with the relevant test path. Vitest reruns on changes. Press `r` to rerun manually and `q` to exit. For a single run or a noninteractive shell use `pnpm test lib/parse.test.ts`.
+- For lint feedback on the edited files use `pnpm lint lib/parse.ts` or `pnpm fix lib/parse.ts`. These use the pinned local tools. Skip `pnpm dlx ultracite` for routine checks.
+- Run the full `pnpm check` before handing off. Focused runs omit other tests and type checking.
+
+`pnpm check` runs ultracite, `tsc --noEmit`, then vitest. CI runs it on every PR. Tests sit next to their modules in `lib/*.test.ts` and `hooks/*.test.tsx`. `pnpm fix` auto-formats.
 
 ## Layout screenshots
 

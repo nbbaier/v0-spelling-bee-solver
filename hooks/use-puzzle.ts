@@ -31,7 +31,7 @@ const keyForDate = (d: string) => `/api/puzzle?date=${d}`;
 
 export function usePuzzle(date: string) {
   const [saving, setSaving] = useState(false);
-  const { mutate: globalMutate } = useSWRConfig();
+  const { cache, mutate: globalMutate } = useSWRConfig();
   const view = useRef<PuzzleResponse | undefined>(undefined);
   const writes = useRef(0);
   const stale = useRef(false);
@@ -53,11 +53,13 @@ export function usePuzzle(date: string) {
   });
   // The date index is one shared cache entry, so the saved-vs-unsaved answer is
   // the same no matter which date is currently active.
+  // Only the empty sample shows a date picker, in the setup panel.
+  const needsDates = !isSampleId(date) || data?.puzzle === null;
   const {
     data: datesData,
     error: datesErrorRaw,
     mutate: reloadDates,
-  } = useSWR<PuzzleDates>(DATES_KEY, fetcher, {
+  } = useSWR<PuzzleDates>(needsDates ? DATES_KEY : null, fetcher, {
     revalidateOnFocus: false,
   });
 
@@ -92,8 +94,8 @@ export function usePuzzle(date: string) {
 
   // Apply an update to the single date-index cache entry.
   const updateDates = useCallback(
-    (update: (current: PuzzleDates) => PuzzleDates) => {
-      if (!datesData) {
+    (update: (current: PuzzleDates) => PuzzleDates, ready = datesReady) => {
+      if (!ready) {
         // No authoritative list cached yet — revalidate to pull the server's
         // list (which already reflects the save/delete we just persisted) rather
         // than optimistically mutating from an empty array and clobbering it.
@@ -105,7 +107,7 @@ export function usePuzzle(date: string) {
         { revalidate: false }
       );
     },
-    [globalMutate, datesData]
+    [globalMutate, datesReady]
   );
 
   // Keep completion for other dates available after navigating away. Use the
@@ -116,15 +118,20 @@ export function usePuzzle(date: string) {
       if (!saved || isSampleId(saved.date)) {
         return;
       }
-      return updateDates((current) => ({
-        ...current,
-        completedDates: [
-          ...current.completedDates.filter((d) => d !== saved.date),
-          ...(isPuzzleComplete(saved) ? [saved.date] : []),
-        ],
-      }));
+      // Queued writes can outlive the render that first requested the index.
+      const ready = cache.get(DATES_KEY)?.data !== undefined;
+      return updateDates(
+        (current) => ({
+          ...current,
+          completedDates: [
+            ...current.completedDates.filter((d) => d !== saved.date),
+            ...(isPuzzleComplete(saved) ? [saved.date] : []),
+          ],
+        }),
+        ready
+      );
     },
-    [updateDates]
+    [cache, updateDates]
   );
 
   const enqueue = useCallback(<T>(task: () => Promise<T>): Promise<T> => {
@@ -212,7 +219,10 @@ export function usePuzzle(date: string) {
                 .sort()
                 .reverse(),
             }));
-            await reloadDates();
+            // With a cold index, updateDates already fetched the saved dates.
+            if (datesReady) {
+              await reloadDates();
+            }
           }
           return id;
         } finally {
@@ -224,6 +234,7 @@ export function usePuzzle(date: string) {
     [
       beginSaving,
       date,
+      datesReady,
       endSaving,
       enqueue,
       globalMutate,
