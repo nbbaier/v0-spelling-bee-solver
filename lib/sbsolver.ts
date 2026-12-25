@@ -9,8 +9,7 @@ import { parse } from "node-html-parser";
 // sbsolver only lists hints at 2-letter grain on the main page; the 3-letter
 // tally we need lives on a separate page per 2-letter prefix. We therefore
 // crawl: parse the main page, then fetch each prefix's page with a small
-// concurrency pool. See docs/adr/0001-crawl-3-letter-tallies-from-sbsolver.md.
-// Selectors and URL shapes are documented in docs/sbsolver-markup.md.
+// concurrency pool.
 
 const ALLOWED_HOST = "www.sbsolver.com";
 const POOL_SIZE = 5;
@@ -37,15 +36,12 @@ export interface ScrapeResult {
   hintsText: string;
   /**
    * Authoritative 7-letter set (uppercase, deduped), or `""` if `#string`
-   * could not be read. See GLOSSARY.md → Letter set.
+   * could not be read.
    */
   letterSet: string;
   /** Tab-separated grid including totals; `parseMatrix` ignores non-data cells. */
   matrixText: string;
-  /**
-   * Pangram count from the stats block, or `null` if unreadable.
-   * See GLOSSARY.md → Pangram.
-   */
+  /** Pangram count from the stats block, or `null` if unreadable. */
   pangramCount: number | null;
 }
 

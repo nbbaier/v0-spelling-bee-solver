@@ -31,20 +31,15 @@ export interface MatrixData {
   /**
    * Authoritative 7-letter set, uppercase with no separators (e.g. `"RDGINOW"`).
    * Empty when unknown (hand-pasted puzzle, or a row persisted before this field).
-   * See GLOSSARY.md → Letter set.
    */
   letterSet: string;
 
-  /**
-   * Number of pangrams (answers using all seven letters), or `null` when unknown.
-   * See GLOSSARY.md → Pangram.
-   */
+  /** Number of pangrams (answers using all seven letters), or `null` when unknown. */
   pangramCount: number | null;
 
   /**
    * Uppercase row labels: start letters of answers. Not the full 7-letter set —
    * a puzzle letter that begins no answer never appears here.
-   * See GLOSSARY.md → Matrix.
    */
   startLetters: string[];
 }

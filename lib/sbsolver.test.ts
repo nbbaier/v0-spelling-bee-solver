@@ -66,8 +66,7 @@ function puzzleHtml({
     </html>`;
 }
 
-// Trimmed real pages from sbsolver.com. See docs/sbsolver-markup.md for what
-// each selector means; refresh these when the site's markup changes.
+// Trimmed real pages from sbsolver.com; refresh these when the site's markup changes.
 function fixture(name: string): string {
   return readFileSync(
     new URL(`../test/fixtures/sbsolver/${name}`, import.meta.url),

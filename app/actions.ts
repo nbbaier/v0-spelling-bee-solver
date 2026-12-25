@@ -37,9 +37,9 @@ export async function fetchPuzzleFromUrlAction(
 }
 
 /**
- * Loads the puzzle for `dateIso` from the NYT's own page (see
- * docs/adr/0008-load-puzzles-from-nyt.md). The NYT only serves roughly the last
- * two weeks; an older date fails with a message pointing at the paste fields.
+ * Loads the puzzle for `dateIso` from the NYT's own page. The NYT only serves
+ * roughly the last two weeks; an older date fails with a message pointing at
+ * the paste fields.
  */
 export async function fetchPuzzleByDateAction(
   dateIso: string

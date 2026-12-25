@@ -6,7 +6,7 @@ import type { ScrapeResult } from "./sbsolver";
 // with the letters and every answer, so the grid and 3-letter tallies are
 // computed exactly in one request. Answers never leave the server.
 // The NYT only serves the last ~two weeks; older dates 404 and fall back to
-// hand-pasting. See docs/adr/0008-load-puzzles-from-nyt.md.
+// hand-pasting.
 
 const GAME_DATA_MARKER = "window.gameData";
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;

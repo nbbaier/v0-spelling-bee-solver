@@ -1,14 +1,15 @@
 import { normalizeLetterSet } from "./letters";
 import type { Puzzle } from "./types";
 
+const SPELLING_BEE_LETTER_COUNT = 7;
+
 /**
- * Whether `word` uses every letter of `letterSet` (letters may repeat; case is
- * ignored). Always `false` when the letter set is unknown (empty).
- * See GLOSSARY.md → Pangram.
+ * Whether `word` uses all seven letters of `letterSet` (letters may repeat;
+ * case is ignored). Always `false` when `letterSet` is empty or incomplete.
  */
 export function isPangram(word: string, letterSet: string): boolean {
   const letters = normalizeLetterSet(letterSet);
-  if (letters.length === 0) {
+  if (letters.length !== SPELLING_BEE_LETTER_COUNT) {
     return false;
   }
   const upper = word.trim().toUpperCase();

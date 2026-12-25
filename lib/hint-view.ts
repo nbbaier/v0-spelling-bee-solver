@@ -1,6 +1,6 @@
 import type { HintSlot } from "@/lib/types";
 
-// Which slots the hint list shows (see "View" in GLOSSARY.md).
+// Which slots the hint list shows: all, remaining (empty), or found (filled).
 export const HINT_VIEWS = ["all", "remaining", "found"] as const;
 export type HintView = (typeof HINT_VIEWS)[number];
 

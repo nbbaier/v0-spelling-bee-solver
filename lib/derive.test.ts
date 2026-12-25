@@ -72,6 +72,11 @@ describe("isPangram", () => {
   it("is false when the letter set is empty", () => {
     expect(isPangram("GROUNDING", "")).toBe(false);
   });
+
+  it("is false when the letter set is incomplete or overlong", () => {
+    expect(isPangram("DOOR", "DOR")).toBe(false);
+    expect(isPangram("GROUNDING", "DGNORUIX")).toBe(false);
+  });
 });
 
 describe("derive pangramsFound", () => {

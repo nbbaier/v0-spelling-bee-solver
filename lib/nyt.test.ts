@@ -75,6 +75,15 @@ describe("deriveFields", () => {
       pangramCount: 1,
     });
   });
+
+  it("never leaks answer words or raw pangrams in the derived payload", () => {
+    expect("answers" in fields).toBe(false);
+    expect("pangrams" in fields).toBe(false);
+    const serialized = JSON.stringify(fields).toLowerCase();
+    for (const answer of ["dowry", "drown", "drowning", "wrong", "rowing"]) {
+      expect(serialized).not.toContain(answer);
+    }
+  });
 });
 
 describe("fetchNytPuzzle", () => {
