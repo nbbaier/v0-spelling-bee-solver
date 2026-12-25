@@ -44,3 +44,23 @@ Used by `/wayfinder`. The **map** is a single issue with **child** issues as tic
 - **Frontier query**: list the map's open children (`gh issue list --state open`, scoped to the map's sub-issues / task list), drop any with an open blocker (`issue_dependencies_summary.blocked_by > 0`, or an open issue in the `Blocked by` line) or an assignee; first in map order wins.
 - **Claim**: `gh issue edit <n> --add-assignee @me`, the session's first write.
 - **Resolve**: `gh issue comment <n> --body "<answer>"`, then `gh issue close <n>`, then append a context pointer (gist + link) to the map's Decisions-so-far.
+
+## Repeated reads during triage
+
+For one group of issues use the single filtered call above. When comparing several overlapping groups, fetch once and filter that same snapshot with local `jq`. Run the block in one shell. Add any further selections before the closing parenthesis.
+
+```sh
+(
+  set -eu
+  snapshot=$(mktemp)
+  trap 'rm -f "$snapshot"' EXIT
+  gh issue list --state all --limit 200 --json number,title,body,state,labels,comments > "$snapshot"
+  select_issues() {
+    jq --argjson ids "$1" '[.[] | select(.number | IN($ids[])) | {number,title,state,body,labels:[.labels[].name],comments:[.comments[].body]}]' "$snapshot"
+  }
+  select_issues '[8,13,15]'
+  select_issues '[8,11,12,14,15]'
+)
+```
+
+The snapshot covers up to 200 issues. Use `gh issue view NUMBER --comments` for missing issues and to verify current state before writing. Refresh after edits or when checking for new comments.
