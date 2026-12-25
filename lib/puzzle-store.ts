@@ -15,63 +15,6 @@ export type ProgressWrite =
   | { applied: false }
   | { applied: true; puzzle: Puzzle | null };
 
-/**
- * Sets or clears one slot when the generation still matches and the slot
- * belongs to the stored definition. Does not advance the generation, so two
- * slots can be saved at the same generation without either write rejecting
- * the other.
- */
-export const SET_WORD_SCRIPT = `
-local gen = redis.call('GET', KEYS[4])
-if not gen then gen = '0' end
-if gen ~= ARGV[1] then return 0 end
-if redis.call('EXISTS', KEYS[1]) == 0 then return 0 end
-local prefixes = redis.call('GET', KEYS[2])
-if not prefixes then return 0 end
-if string.find(prefixes, '"id":"' .. ARGV[2] .. '"', 1, true) == nil then return 0 end
-if ARGV[3] == '' then
-  redis.call('HDEL', KEYS[3], ARGV[2])
-else
-  redis.call('HSET', KEYS[3], ARGV[2], ARGV[3])
-end
-return 1
-`;
-
-/** Deletes every entered word and advances the generation. */
-export const CLEAR_WORDS_SCRIPT = `
-local gen = redis.call('GET', KEYS[4])
-if not gen then gen = '0' end
-if gen ~= ARGV[1] then return 0 end
-if redis.call('EXISTS', KEYS[1]) == 0 then return 0 end
-redis.call('DEL', KEYS[3])
-redis.call('INCR', KEYS[4])
-return 1
-`;
-
-/** Deletes the named slots and advances the generation. Slot ids follow ARGV[1]. */
-export const CLEAR_SLOTS_SCRIPT = `
-local gen = redis.call('GET', KEYS[4])
-if not gen then gen = '0' end
-if gen ~= ARGV[1] then return 0 end
-if redis.call('EXISTS', KEYS[1]) == 0 then return 0 end
-for index = 2, #ARGV do
-  redis.call('HDEL', KEYS[3], ARGV[index])
-end
-redis.call('INCR', KEYS[4])
-return 1
-`;
-
-/**
- * Removes the definition, entered words, and (when asked) the date index.
- * The generation key stays, so the next save advances past any generation
- * an older tab still holds.
- */
-export const DELETE_PUZZLE_SCRIPT = `
-redis.call('DEL', KEYS[1], KEYS[2], KEYS[3])
-if ARGV[1] ~= '' then redis.call('SREM', KEYS[5], ARGV[1]) end
-return 1
-`;
-
 /** Reads the definition, entered words, and generation in one step. */
 export const READ_PUZZLE_SCRIPT = `
 local matrix = redis.call('GET', KEYS[1])
@@ -91,6 +34,60 @@ return cjson.encode({
   words = words,
   generation = gen or '0'
 })
+`;
+
+/**
+ * Sets or clears one slot when the generation still matches and the slot
+ * belongs to the stored definition. Does not advance the generation, so two
+ * slots can be saved at the same generation without either write rejecting
+ * the other.
+ */
+export const SET_WORD_SCRIPT = `
+local gen = redis.call('GET', KEYS[4])
+if not gen then gen = '0' end
+if gen ~= ARGV[1] then return 0 end
+if redis.call('EXISTS', KEYS[1]) == 0 then return 0 end
+local prefixes = redis.call('GET', KEYS[2])
+if not prefixes then return 0 end
+if string.find(prefixes, '"id":"' .. ARGV[2] .. '"', 1, true) == nil then return 0 end
+if ARGV[3] == '' then
+  redis.call('HDEL', KEYS[3], ARGV[2])
+else
+  redis.call('HSET', KEYS[3], ARGV[2], ARGV[3])
+end
+${READ_PUZZLE_SCRIPT}`;
+
+/** Deletes every entered word and advances the generation. */
+export const CLEAR_WORDS_SCRIPT = `
+local gen = redis.call('GET', KEYS[4])
+if not gen then gen = '0' end
+if gen ~= ARGV[1] then return 0 end
+if redis.call('EXISTS', KEYS[1]) == 0 then return 0 end
+redis.call('DEL', KEYS[3])
+redis.call('INCR', KEYS[4])
+${READ_PUZZLE_SCRIPT}`;
+
+/** Deletes the named slots and advances the generation. Slot ids follow ARGV[1]. */
+export const CLEAR_SLOTS_SCRIPT = `
+local gen = redis.call('GET', KEYS[4])
+if not gen then gen = '0' end
+if gen ~= ARGV[1] then return 0 end
+if redis.call('EXISTS', KEYS[1]) == 0 then return 0 end
+for index = 2, #ARGV do
+  redis.call('HDEL', KEYS[3], ARGV[index])
+end
+redis.call('INCR', KEYS[4])
+${READ_PUZZLE_SCRIPT}`;
+
+/**
+ * Removes the definition, entered words, and (when asked) the date index.
+ * The generation key stays, so the next save advances past any generation
+ * an older tab still holds.
+ */
+export const DELETE_PUZZLE_SCRIPT = `
+redis.call('DEL', KEYS[1], KEYS[2], KEYS[3])
+if ARGV[1] ~= '' then redis.call('SREM', KEYS[5], ARGV[1]) end
+return 1
 `;
 
 /**
@@ -155,13 +152,18 @@ function readSnapshot(value: unknown): PuzzleSnapshot | null {
  * of `startLetters`) still assemble. Returns `null` if matrix or prefixes are missing.
  */
 export async function getPuzzle(date: string): Promise<Puzzle | null> {
-  const snapshot = readSnapshot(
+  return puzzleFromSnapshot(
+    date,
     await redis.eval<string[], unknown>(
       READ_PUZZLE_SCRIPT,
       progressKeys(date),
       []
     )
   );
+}
+
+function puzzleFromSnapshot(date: string, value: unknown): Puzzle | null {
+  const snapshot = readSnapshot(value);
   if (!(snapshot?.matrix && snapshot.prefixes)) {
     return null;
   }
@@ -211,11 +213,28 @@ export async function savePuzzle(
   return puzzle;
 }
 
+async function writeProgress(
+  date: string,
+  script: string,
+  args: string[]
+): Promise<ProgressWrite> {
+  const result = await redis.eval<string[], unknown>(
+    script,
+    progressKeys(date),
+    args
+  );
+  // A clear can succeed with missing prefixes and return a null snapshot.
+  if (result === 0 || result === "0") {
+    return { applied: false };
+  }
+  return { applied: true, puzzle: puzzleFromSnapshot(date, result) };
+}
+
 /**
  * Sets or clears the entered word for one hint slot.
  * Non-empty values are trimmed and stored uppercase; empty/`null` deletes the hash field.
  */
-export async function setWord(
+export function setWord(
   date: string,
   slotId: string,
   word: string | null,
@@ -223,15 +242,11 @@ export async function setWord(
 ): Promise<ProgressWrite> {
   const cleaned =
     word && word.trim().length > 0 ? word.trim().toUpperCase() : "";
-  const landed = await redis.eval<string[], number>(
-    SET_WORD_SCRIPT,
-    progressKeys(date),
-    [String(generation), slotId, cleaned]
-  );
-  if (!writeLanded(landed)) {
-    return { applied: false };
-  }
-  return { applied: true, puzzle: await getPuzzle(date) };
+  return writeProgress(date, SET_WORD_SCRIPT, [
+    String(generation),
+    slotId,
+    cleaned,
+  ]);
 }
 
 /**
@@ -251,19 +266,11 @@ export async function deletePuzzle(date: string): Promise<ProgressWrite> {
 }
 
 /** Deletes all entered words for a puzzle, leaving the definition in place. */
-export async function clearAllWords(
+export function clearAllWords(
   date: string,
   generation: number
 ): Promise<ProgressWrite> {
-  const landed = await redis.eval<string[], number>(
-    CLEAR_WORDS_SCRIPT,
-    progressKeys(date),
-    [String(generation)]
-  );
-  if (!writeLanded(landed)) {
-    return { applied: false };
-  }
-  return { applied: true, puzzle: await getPuzzle(date) };
+  return writeProgress(date, CLEAR_WORDS_SCRIPT, [String(generation)]);
 }
 
 /** Deletes entered words for the given slot ids. No-op if `slotIds` is empty. */
@@ -275,15 +282,10 @@ export async function clearWordsForSlots(
   if (!slotIds.length) {
     return { applied: true, puzzle: await getPuzzle(date) };
   }
-  const landed = await redis.eval<string[], number>(
-    CLEAR_SLOTS_SCRIPT,
-    progressKeys(date),
-    [String(generation), ...slotIds]
-  );
-  if (!writeLanded(landed)) {
-    return { applied: false };
-  }
-  return { applied: true, puzzle: await getPuzzle(date) };
+  return writeProgress(date, CLEAR_SLOTS_SCRIPT, [
+    String(generation),
+    ...slotIds,
+  ]);
 }
 
 /** Saved puzzle dates, most recent first. Sample is never included. */
