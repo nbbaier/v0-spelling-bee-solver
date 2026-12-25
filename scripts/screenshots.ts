@@ -46,7 +46,12 @@ async function captureScreenshots() {
       await page.getByRole("button", { name: "Hide matrix" }).waitFor();
       await page.evaluate(() => document.fonts.ready.then(() => true));
       const path = join(output, `sample-${width}.png`);
-      await page.screenshot({ animations: "disabled", path });
+      await page.screenshot({
+        animations: "disabled",
+        path,
+        // Hide only the dev badge during capture, preserving error overlays.
+        style: "[data-next-badge-root] { display: none !important; }",
+      });
       console.info(path);
     }
   } finally {
