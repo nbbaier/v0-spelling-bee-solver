@@ -454,3 +454,57 @@ describe("usePuzzle overlapping word entry", () => {
     root.unmount();
   });
 });
+
+it.each([
+  { date: "sample", expected: 0, saved: true },
+  { date: "sample", expected: 1, saved: false },
+  { date: BASE.date, expected: 1, saved: true },
+])(
+  "loads the date index for $date when needed (saved=$saved)",
+  async ({ date, saved, expected }) => {
+    const index = "/api/puzzle/dates";
+    const request = vi.fn(async (url: string) =>
+      Response.json(
+        url === index
+          ? { completedDates: [], dates: [BASE.date] }
+          : { puzzle: saved ? { ...BASE, date } : null }
+      )
+    );
+    vi.stubGlobal("fetch", request);
+    const root = createRoot(document.createElement("div"));
+    let api!: ReturnType<typeof usePuzzle>;
+    function Probe() {
+      api = usePuzzle(date);
+      return null;
+    }
+    try {
+      await act(() => {
+        root.render(
+          <SWRConfig value={{ provider: () => new Map() }}>
+            <Probe />
+          </SWRConfig>
+        );
+      });
+      expect(request).toHaveBeenCalledTimes(1 + expected);
+      expect(request).toHaveBeenCalledWith(`/api/puzzle?date=${date}`);
+      expect(api.puzzle?.date ?? null).toBe(saved ? date : null);
+      expect(request.mock.calls.filter(([url]) => url === index)).toHaveLength(
+        expected
+      );
+      expect(api.datesReady).toBe(expected === 1);
+      if (date === "sample" && saved) {
+        await act(async () => {
+          await api.deletePuzzle();
+        });
+        expect(api.puzzle).toBeNull();
+        expect(api.dates).toEqual([BASE.date]);
+        expect(
+          request.mock.calls.filter(([url]) => url === index)
+        ).toHaveLength(1);
+      }
+    } finally {
+      await act(() => root.unmount());
+      vi.unstubAllGlobals();
+    }
+  }
+);
