@@ -1,15 +1,48 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { StoredMatrix } from "./assemble-puzzle";
 import {
+  clearAllWords,
+  clearWordsForSlots,
   listPuzzleDates,
   READ_COMPLETION_SCRIPT,
+  READ_PUZZLE_SCRIPT,
   savePuzzle,
+  setWord,
 } from "./puzzle-store";
 import { redis } from "./redis";
-import type { MatrixData } from "./types";
+import type { HintSlot, MatrixData } from "./types";
 
 vi.mock("./redis", () => ({
   redis: { eval: vi.fn(), get: vi.fn(), hgetall: vi.fn(), smembers: vi.fn() },
 }));
+
+const MATRIX: StoredMatrix = {
+  centerLetter: "O",
+  grid: { D: { 4: 2 } },
+  lengths: [4],
+  // Calendar status must work with legacy saved puzzles too.
+  letters: ["D"],
+};
+const PREFIXES: HintSlot[] = [
+  { id: "DOO-0", prefix: "DOO", word: null },
+  { id: "DOO-1", prefix: "DOO", word: null },
+];
+
+function snapshotFor(
+  words: Record<string, string>,
+  prefixes: HintSlot[] = PREFIXES,
+  matrix: StoredMatrix | null = MATRIX
+) {
+  if (!matrix) {
+    return "null";
+  }
+  return {
+    generation: "0",
+    matrix,
+    prefixes,
+    words,
+  };
+}
 
 describe("listPuzzleDates", () => {
   beforeEach(() => {
@@ -92,5 +125,58 @@ describe("savePuzzle", () => {
     expect(args[2]).toBe("");
     expect(saved.generation).toBe(1);
     expect(saved.hints.find((slot) => slot.id === "DON-0")?.word).toBe("DONUT");
+  });
+});
+
+describe("progress writes", () => {
+  const date = "2024-01-01";
+  beforeEach(() => {
+    vi.resetAllMocks();
+  });
+
+  it.each([
+    () => setWord(date, "DOO-0", "doom", 0),
+    () => clearAllWords(date, 0),
+    () => clearWordsForSlots(date, ["DOO-0"], 0),
+  ])("assembles the returned snapshot with one eval", async (write) => {
+    vi.mocked(redis.eval).mockResolvedValue(
+      JSON.stringify({
+        generation: "1",
+        matrix: MATRIX,
+        prefixes: PREFIXES,
+        words: {},
+      })
+    );
+    expect(await write()).toMatchObject({
+      applied: true,
+      puzzle: { date, generation: 1, hints: PREFIXES, startLetters: ["D"] },
+    });
+    expect(redis.eval).toHaveBeenCalledTimes(1);
+  });
+
+  it("distinguishes rejection from an applied clear with no readable puzzle", async () => {
+    vi.mocked(redis.eval)
+      .mockResolvedValueOnce(0)
+      .mockResolvedValueOnce("0")
+      .mockResolvedValueOnce(null);
+    expect(await clearAllWords(date, 0)).toEqual({ applied: false });
+    expect(await clearAllWords(date, 0)).toEqual({ applied: false });
+    expect(await clearAllWords(date, 0)).toEqual({
+      applied: true,
+      puzzle: null,
+    });
+  });
+
+  it("only reads for an empty selection", async () => {
+    vi.mocked(redis.eval).mockResolvedValue(snapshotFor({}));
+    expect(await clearWordsForSlots(date, [], 42)).toMatchObject({
+      applied: true,
+      puzzle: { generation: 0 },
+    });
+    expect(redis.eval).toHaveBeenCalledExactlyOnceWith(
+      READ_PUZZLE_SCRIPT,
+      expect.any(Array),
+      []
+    );
   });
 });
