@@ -107,14 +107,16 @@ describe.skipIf(!hasRedis)("puzzle progress scripts", () => {
   it("keeps two same-generation slot writes and rejects a write from before a clear", () => {
     redisCli(port, ["FLUSHDB"]);
     expect(
-      evalScript(port, dir, SAVE_PUZZLE_SCRIPT, keys, [
-        matrix,
-        prefixes,
-        "",
-        "2024-01-01",
-        "",
-      ])
-    ).toBe("1");
+      JSON.parse(
+        evalScript(port, dir, SAVE_PUZZLE_SCRIPT, keys, [
+          matrix,
+          prefixes,
+          "",
+          "2024-01-01",
+          "",
+        ])
+      )
+    ).toEqual({ generation: 1, words: {} });
     expect(
       evalScript(port, dir, SET_WORD_SCRIPT, keys, ["1", "DON-0", "DONUT"])
     ).toBe("1");
@@ -157,14 +159,16 @@ describe.skipIf(!hasRedis)("puzzle progress scripts", () => {
     expect(redisCli(port, ["SISMEMBER", keys[4], "2024-01-01"])).toBe("0");
 
     expect(
-      evalScript(port, dir, SAVE_PUZZLE_SCRIPT, keys, [
-        matrix,
-        prefixes,
-        "",
-        "2024-01-01",
-        "",
-      ])
-    ).toBe("1");
+      JSON.parse(
+        evalScript(port, dir, SAVE_PUZZLE_SCRIPT, keys, [
+          matrix,
+          prefixes,
+          "",
+          "2024-01-01",
+          "",
+        ])
+      )
+    ).toEqual({ generation: 2, words: {} });
     expect(redisCli(port, ["GET", keys[3]])).toBe("2");
     expect(
       evalScript(port, dir, SET_WORD_SCRIPT, keys, ["1", "DON-0", "DONUT"])
@@ -187,14 +191,16 @@ describe.skipIf(!hasRedis)("puzzle progress scripts", () => {
     evalScript(port, dir, SET_WORD_SCRIPT, keys, ["1", "DOO-0", "DOOM"]);
     const kept = JSON.stringify([{ id: "DON-0", prefix: "DON", word: null }]);
     expect(
-      evalScript(port, dir, SAVE_PUZZLE_SCRIPT, keys, [
-        matrix,
-        kept,
-        "DOO-0",
-        "2024-01-01",
-        "",
-      ])
-    ).toBe("1");
+      JSON.parse(
+        evalScript(port, dir, SAVE_PUZZLE_SCRIPT, keys, [
+          matrix,
+          kept,
+          "DOO-0",
+          "2024-01-01",
+          "",
+        ])
+      )
+    ).toEqual({ generation: 2, words: { "DON-0": "DONUT" } });
     expect(redisCli(port, ["HGET", keys[2], "DON-0"])).toBe("DONUT");
     expect(redisCli(port, ["HGET", keys[2], "DOO-0"])).toBe("");
   });

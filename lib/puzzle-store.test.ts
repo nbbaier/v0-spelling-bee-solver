@@ -125,35 +125,13 @@ describe("savePuzzle", () => {
   });
 
   it("stores one atomic write that drops an invalid center letter and reuses slot ids", async () => {
-    vi.mocked(redis.get).mockImplementation((key) => {
-      const name = String(key);
-      if (name.endsWith(":prefixes")) {
-        return Promise.resolve([
-          { id: "DON-0", prefix: "DON", word: null },
-          { id: "DOO-1", prefix: "DOO", word: null },
-        ]);
-      }
-      if (name.endsWith(":matrix")) {
-        return Promise.resolve({ ...SAVE_MATRIX, centerLetter: "O" });
-      }
-      if (name.endsWith(":gen")) {
-        return Promise.resolve(1);
-      }
-      return Promise.resolve(null);
-    });
-    vi.mocked(redis.eval).mockImplementation((script) => {
-      if (String(script).includes("HGETALL")) {
-        return Promise.resolve({
-          generation: 1,
-          matrix: { ...SAVE_MATRIX, centerLetter: "O" },
-          prefixes: [
-            { id: "DOO-1", prefix: "DOO", word: null },
-            { id: "DON-0", prefix: "DON", word: null },
-          ],
-          words: { "DON-0": "DONUT" },
-        });
-      }
-      return Promise.resolve(1);
+    vi.mocked(redis.get).mockResolvedValue([
+      { id: "DON-0", prefix: "DON", word: null },
+      { id: "DOO-1", prefix: "DOO", word: null },
+    ]);
+    vi.mocked(redis.eval).mockResolvedValue({
+      generation: 1,
+      words: { "DON-0": "DONUT" },
     });
 
     const saved = await savePuzzle("2024-01-01", SAVE_MATRIX, [
@@ -161,10 +139,10 @@ describe("savePuzzle", () => {
       { id: "DON-9", prefix: "DON", word: null },
     ]);
 
-    const saveCall = vi
-      .mocked(redis.eval)
-      .mock.calls.find((call) => !String(call[0]).includes("HGETALL"));
-    const args = saveCall?.[2] as string[];
+    expect(redis.get).toHaveBeenCalledTimes(1);
+    expect(redis.eval).toHaveBeenCalledTimes(1);
+    expect(saved.centerLetter).toBeNull();
+    const args = vi.mocked(redis.eval).mock.calls[0][2] as string[];
     expect(args[0]).toContain('"centerLetter":null');
     expect(args[1]).toContain("DOO-1");
     expect(args[1]).toContain("DON-0");

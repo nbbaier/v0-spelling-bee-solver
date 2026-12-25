@@ -72,6 +72,14 @@ if ARGV[1] ~= '' then redis.call('SREM', KEYS[5], ARGV[1]) end
 return 1
 `;
 
+const READ_WORDS = `
+local flat = redis.call('HGETALL', KEYS[3])
+local words = {}
+for index = 1, #flat, 2 do
+  words[flat[index]] = flat[index + 1]
+end
+`;
+
 /** Reads the definition, entered words, and generation in one step. */
 export const READ_PUZZLE_SCRIPT = `
 local matrix = redis.call('GET', KEYS[1])
@@ -79,11 +87,7 @@ local prefixes = redis.call('GET', KEYS[2])
 if (not matrix) or (not prefixes) then
   return 'null'
 end
-local flat = redis.call('HGETALL', KEYS[3])
-local words = {}
-for index = 1, #flat, 2 do
-  words[flat[index]] = flat[index + 1]
-end
+${READ_WORDS}
 local gen = redis.call('GET', KEYS[4])
 return cjson.encode({
   matrix = cjson.decode(matrix),
@@ -109,8 +113,9 @@ if ARGV[3] ~= '' then
 end
 if ARGV[4] ~= '' then redis.call('SADD', KEYS[5], ARGV[4]) end
 if ARGV[5] ~= '' then redis.call('SREM', KEYS[5], ARGV[5]) end
-redis.call('INCR', KEYS[4])
-return 1
+local generation = redis.call('INCR', KEYS[4])
+${READ_WORDS}
+return cjson.encode({ generation = generation, words = words })
 `;
 
 function progressKeys(date: string): string[] {
@@ -190,25 +195,27 @@ export async function savePuzzle(
   const existing = await redis.get<HintSlot[]>(keys.prefixes(date));
   const { removedIds, slots } = reuseSlotIds(existing, hints);
   const stored = normalizeCenterLetter(matrix);
-  const landed = await redis.eval<string[], number>(
-    SAVE_PUZZLE_SCRIPT,
-    progressKeys(date),
-    [
-      JSON.stringify(stored),
-      JSON.stringify(slots),
-      removedIds.join("\n"),
-      isSampleId(date) ? "" : date,
-      "",
-    ]
+  const snapshot = readSnapshot(
+    await redis.eval<string[], unknown>(
+      SAVE_PUZZLE_SCRIPT,
+      progressKeys(date),
+      [
+        JSON.stringify(stored),
+        JSON.stringify(slots),
+        removedIds.join("\n"),
+        isSampleId(date) ? "" : date,
+        "",
+      ]
+    )
   );
-  if (!writeLanded(landed)) {
+  const generation = parseGeneration(snapshot?.generation);
+  if (!(snapshot?.words && generation)) {
     throw new Error("Could not save that puzzle.");
   }
-  const puzzle = await getPuzzle(date);
-  if (!puzzle) {
-    throw new Error("Saved puzzle could not be read back.");
-  }
-  return puzzle;
+  return {
+    ...assemblePuzzle(date, stored, slots, snapshot.words),
+    generation,
+  };
 }
 
 /**
