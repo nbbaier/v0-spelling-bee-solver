@@ -110,11 +110,10 @@ describe("architecture and security invariants", () => {
     const entries = readdirSync(resolve(REPO_ROOT, "app"), {
       withFileTypes: true,
     });
-    for (const entry of entries) {
-      if (entry.isDirectory()) {
-        expect(isRealIsoDate(entry.name)).toBe(false);
-      }
-    }
+    const dateLike = entries
+      .filter((entry) => entry.isDirectory() && isRealIsoDate(entry.name))
+      .map((entry) => entry.name);
+    expect(dateLike).toEqual([]);
   });
 
   it("keeps server-only guards on NYT fetcher and Redis store", () => {
@@ -129,6 +128,7 @@ describe("architecture and security invariants", () => {
 
   it("never exposes GITHUB_FEEDBACK_TOKEN via NEXT_PUBLIC_", () => {
     const dirs = ["app", "components", "hooks", "lib"];
+    const exposed: string[] = [];
     for (const dir of dirs) {
       const absDir = resolve(REPO_ROOT, dir);
       const stack = [absDir];
@@ -143,14 +143,17 @@ describe("architecture and security invariants", () => {
             stack.push(full);
           } else if (
             SOURCE_FILE_RE.test(entry.name) &&
-            !entry.name.endsWith(".test.ts")
+            !entry.name.endsWith(".test.ts") &&
+            readFileSync(full, "utf8").includes(
+              "NEXT_PUBLIC_GITHUB_FEEDBACK_TOKEN"
+            )
           ) {
-            const content = readFileSync(full, "utf8");
-            expect(content).not.toContain("NEXT_PUBLIC_GITHUB_FEEDBACK_TOKEN");
+            exposed.push(full);
           }
         }
       }
     }
+    expect(exposed).toEqual([]);
   });
 
   it("has no dangling references to deleted markdown docs in source code", () => {

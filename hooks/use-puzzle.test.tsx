@@ -1,17 +1,16 @@
 // @vitest-environment happy-dom
 
 import { act, useCallback, useEffect } from "react";
-
-(
-  globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
-).IS_REACT_ACT_ENVIRONMENT = true;
-
 import { createRoot } from "react-dom/client";
 import { SWRConfig } from "swr";
 import { beforeEach, describe, expect, it, it as test, vi } from "vitest";
 import { HintsList } from "@/components/hints-list";
 import type { Puzzle } from "@/lib/types";
 import { usePuzzle } from "./use-puzzle";
+
+(
+  globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
+).IS_REACT_ACT_ENVIRONMENT = true;
 
 const setWordAction = vi.fn();
 const savePuzzleAction = vi.fn();
@@ -164,10 +163,9 @@ describe("usePuzzle overlapping word entry", () => {
           }
         });
         expect(setWordAction).toHaveBeenCalledTimes(1);
-        if (loaded) {
-          expect(api?.completedDates).toContain(BASE.date);
-          expect(calendar).toEqual([other]);
-        }
+        // Nothing is listed until the index arrives.
+        expect(api?.completedDates.includes(BASE.date)).toBe(loaded);
+        expect(calendar).toEqual(loaded ? [other] : []);
         await act(async () => {
           first.resolve();
           await pending;
@@ -247,17 +245,10 @@ describe("usePuzzle overlapping word entry", () => {
         input.blur();
         await pending;
       });
-      if (expected === (stored ?? "")) {
-        expect(setWordAction).not.toHaveBeenCalled();
-      } else {
-        expect(setWordAction).toHaveBeenCalledTimes(1);
-        expect(setWordAction).toHaveBeenCalledWith(
-          BASE.date,
-          "DON-0",
-          expected || null,
-          0
-        );
-      }
+      const unchanged = expected === (stored ?? "");
+      expect(setWordAction.mock.calls).toEqual(
+        unchanged ? [] : [[BASE.date, "DON-0", expected || null, 0]]
+      );
       expect(input.value).toBe(expected);
     } finally {
       await act(() => root.unmount());
@@ -660,6 +651,43 @@ describe("usePuzzle overlapping word entry", () => {
   });
 });
 
+const DATES_INDEX = "/api/puzzle/dates";
+
+/** Mounts `usePuzzle(date)` against a stubbed API holding one saved date. */
+async function mountPuzzle(date: string, saved: boolean) {
+  const request = vi.fn(async (url: string) =>
+    Response.json(
+      url === DATES_INDEX
+        ? { completedDates: [], dates: [BASE.date] }
+        : { puzzle: saved ? { ...BASE, date } : null }
+    )
+  );
+  vi.stubGlobal("fetch", request);
+  const root = createRoot(document.createElement("div"));
+  let api!: ReturnType<typeof usePuzzle>;
+  function Probe() {
+    api = usePuzzle(date);
+    return null;
+  }
+  await act(() => {
+    root.render(
+      <SWRConfig value={{ provider: () => new Map() }}>
+        <Probe />
+      </SWRConfig>
+    );
+  });
+  return {
+    api: () => api,
+    indexReads: () =>
+      request.mock.calls.filter(([url]) => url === DATES_INDEX).length,
+    request,
+    unmount: async () => {
+      await act(() => root.unmount());
+      vi.unstubAllGlobals();
+    },
+  };
+}
+
 test.each([
   { date: "sample", expected: 0, saved: true },
   { date: "sample", expected: 1, saved: false },
@@ -667,49 +695,31 @@ test.each([
 ])(
   "loads the date index for $date when needed (saved=$saved)",
   async ({ date, saved, expected }) => {
-    const index = "/api/puzzle/dates";
-    const request = vi.fn(async (url: string) =>
-      Response.json(
-        url === index
-          ? { completedDates: [], dates: [BASE.date] }
-          : { puzzle: saved ? { ...BASE, date } : null }
-      )
-    );
-    vi.stubGlobal("fetch", request);
-    const root = createRoot(document.createElement("div"));
-    let api!: ReturnType<typeof usePuzzle>;
-    function Probe() {
-      api = usePuzzle(date);
-      return null;
-    }
+    const mounted = await mountPuzzle(date, saved);
     try {
-      await act(() => {
-        root.render(
-          <SWRConfig value={{ provider: () => new Map() }}>
-            <Probe />
-          </SWRConfig>
-        );
-      });
-      expect(request).toHaveBeenCalledTimes(1 + expected);
-      expect(request).toHaveBeenCalledWith(`/api/puzzle?date=${date}`);
+      const api = mounted.api();
+      expect(mounted.request).toHaveBeenCalledTimes(1 + expected);
+      expect(mounted.request).toHaveBeenCalledWith(`/api/puzzle?date=${date}`);
       expect(api.puzzle?.date ?? null).toBe(saved ? date : null);
-      expect(request.mock.calls.filter(([url]) => url === index)).toHaveLength(
-        expected
-      );
+      expect(mounted.indexReads()).toBe(expected);
       expect(api.datesReady).toBe(expected === 1);
-      if (date === "sample" && saved) {
-        await act(async () => {
-          await api.deletePuzzle();
-        });
-        expect(api.puzzle).toBeNull();
-        expect(api.dates).toEqual([BASE.date]);
-        expect(
-          request.mock.calls.filter(([url]) => url === index)
-        ).toHaveLength(1);
-      }
     } finally {
-      await act(() => root.unmount());
-      vi.unstubAllGlobals();
+      await mounted.unmount();
     }
   }
 );
+
+test("loads the date index once the saved sample is deleted", async () => {
+  const mounted = await mountPuzzle("sample", true);
+  try {
+    expect(mounted.indexReads()).toBe(0);
+    await act(async () => {
+      await mounted.api().deletePuzzle();
+    });
+    expect(mounted.api().puzzle).toBeNull();
+    expect(mounted.api().dates).toEqual([BASE.date]);
+    expect(mounted.indexReads()).toBe(1);
+  } finally {
+    await mounted.unmount();
+  }
+});
