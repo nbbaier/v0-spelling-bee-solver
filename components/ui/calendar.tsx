@@ -6,8 +6,12 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { cn } from "cn";
 import type { ComponentProps } from "react";
 import { useEffect, useRef } from "react";
-import type { DayButton, Locale } from "react-day-picker";
-import { DayPicker, getDefaultClassNames } from "react-day-picker";
+import type { Chevron, DayButton, Root, WeekNumber } from "react-day-picker";
+import {
+  DayPicker,
+  getDefaultClassNames,
+  useDayPicker,
+} from "react-day-picker";
 import { Button, buttonVariants } from "@/components/ui/button";
 
 function Calendar({
@@ -125,61 +129,10 @@ function Calendar({
         ...classNames,
       }}
       components={{
-        // biome-ignore lint/correctness/noNestedComponentDefinitions: react-day-picker's components API expects inline render functions
-        Chevron: ({
-          className: chevronClassName,
-          orientation,
-          ...chevronProps
-        }) => {
-          if (orientation === "left") {
-            return (
-              <HugeiconsIcon
-                className={cn("size-4", chevronClassName)}
-                icon={ArrowLeft01Icon}
-                {...chevronProps}
-              />
-            );
-          }
-
-          if (orientation === "right") {
-            return (
-              <HugeiconsIcon
-                className={cn("size-4", chevronClassName)}
-                icon={ArrowRight01Icon}
-                {...chevronProps}
-              />
-            );
-          }
-
-          return (
-            <HugeiconsIcon
-              className={cn("size-4", chevronClassName)}
-              icon={ArrowDown01Icon}
-              {...chevronProps}
-            />
-          );
-        },
-        // biome-ignore lint/correctness/noNestedComponentDefinitions: react-day-picker's components API expects inline render functions
-        DayButton: ({ ...dayButtonProps }) => (
-          <CalendarDayButton locale={locale} {...dayButtonProps} />
-        ),
-        // biome-ignore lint/correctness/noNestedComponentDefinitions: react-day-picker's components API expects inline render functions
-        Root: ({ className: rootClassName, rootRef, ...rootProps }) => (
-          <div
-            className={cn(rootClassName)}
-            data-slot="calendar"
-            ref={rootRef}
-            {...rootProps}
-          />
-        ),
-        // biome-ignore lint/correctness/noNestedComponentDefinitions: react-day-picker's components API expects inline render functions
-        WeekNumber: ({ children, ...weekNumberProps }) => (
-          <td {...weekNumberProps}>
-            <div className="flex size-(--cell-size) items-center justify-center text-center">
-              {children}
-            </div>
-          </td>
-        ),
+        Chevron: CalendarChevron,
+        DayButton: CalendarDayButton,
+        Root: CalendarRoot,
+        WeekNumber: CalendarWeekNumber,
         ...components,
       }}
       formatters={{
@@ -194,14 +147,76 @@ function Calendar({
   );
 }
 
+function CalendarChevron({
+  className,
+  orientation,
+  ...props
+}: ComponentProps<typeof Chevron>) {
+  if (orientation === "left") {
+    return (
+      <HugeiconsIcon
+        className={cn("size-4", className)}
+        icon={ArrowLeft01Icon}
+        {...props}
+      />
+    );
+  }
+
+  if (orientation === "right") {
+    return (
+      <HugeiconsIcon
+        className={cn("size-4", className)}
+        icon={ArrowRight01Icon}
+        {...props}
+      />
+    );
+  }
+
+  return (
+    <HugeiconsIcon
+      className={cn("size-4", className)}
+      icon={ArrowDown01Icon}
+      {...props}
+    />
+  );
+}
+
+function CalendarRoot({
+  className,
+  rootRef,
+  ...props
+}: ComponentProps<typeof Root>) {
+  return (
+    <div
+      className={cn(className)}
+      data-slot="calendar"
+      ref={rootRef}
+      {...props}
+    />
+  );
+}
+
+function CalendarWeekNumber({
+  children,
+  ...props
+}: ComponentProps<typeof WeekNumber>) {
+  return (
+    <td {...props}>
+      <div className="flex size-(--cell-size) items-center justify-center text-center">
+        {children}
+      </div>
+    </td>
+  );
+}
+
 function CalendarDayButton({
   className,
   day,
   modifiers,
-  locale,
   ...props
-}: ComponentProps<typeof DayButton> & { locale?: Partial<Locale> }) {
+}: ComponentProps<typeof DayButton>) {
   const defaultClassNames = getDefaultClassNames();
+  const { locale } = useDayPicker().dayPickerProps;
 
   const ref = useRef<HTMLButtonElement>(null);
   useEffect(() => {
