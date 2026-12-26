@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { type CellPosition, highlightFor, TOTAL } from "./crosshair";
+import type { CellPosition } from "./crosshair";
+import { highlightFor, TOTAL } from "./crosshair";
 
 const ROW_HEADER_A: CellPosition = { col: null, row: "A" };
 const ROW_HEADER_B: CellPosition = { col: null, row: "B" };

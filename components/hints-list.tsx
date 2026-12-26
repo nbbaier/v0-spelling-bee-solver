@@ -5,10 +5,8 @@ import Cancel01Icon from "@hugeicons/core-free-icons/Cancel01Icon";
 import Delete02Icon from "@hugeicons/core-free-icons/Delete02Icon";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { cn } from "cn";
+import type { ChangeEvent, KeyboardEvent, MouseEvent } from "react";
 import {
-  type ChangeEvent,
-  type KeyboardEvent,
-  type MouseEvent,
   useCallback,
   useEffect,
   useId,
@@ -31,9 +29,9 @@ import { Input } from "@/components/ui/input";
 import { Toggle } from "@/components/ui/toggle";
 import { isPangram } from "@/lib/derive";
 import { claimEmptySlot } from "@/lib/hint-entry";
+import type { HintView } from "@/lib/hint-view";
 import {
   HINT_VIEWS,
-  type HintView,
   isGroupVisible,
   isHintView,
   isSlotVisible,
@@ -150,7 +148,7 @@ function SlotInput({
           filled && !error && "border-primary/60 bg-primary/10 font-semibold",
           filled && !error && (pangram ? "pr-24" : "pr-10"),
           error &&
-            "border-destructive bg-destructive/5 pr-10 focus-visible:ring-destructive"
+            "border-destructive bg-destructive/5 focus-visible:ring-destructive pr-10"
         )}
         onBlur={commit}
         onChange={handleChange}
@@ -159,10 +157,10 @@ function SlotInput({
         spellCheck={false}
         value={value}
       />
-      {error ? <p className="mt-1 text-destructive text-xs">{error}</p> : null}
+      {error ? <p className="text-destructive mt-1 text-xs">{error}</p> : null}
       {pangram && !error ? (
         <span
-          className="pointer-events-none absolute top-1/2 right-8 -translate-y-1/2 rounded-full bg-primary px-1.5 py-0.5 font-medium font-sans text-[10px] text-primary-foreground uppercase tracking-wide"
+          className="bg-primary text-primary-foreground pointer-events-none absolute top-1/2 right-8 -translate-y-1/2 rounded-full px-1.5 py-0.5 font-sans text-[10px] font-medium tracking-wide uppercase"
           id={pangramId}
         >
           Pangram
@@ -170,12 +168,12 @@ function SlotInput({
       ) : null}
       {filled && !error && (
         <div className="group/del absolute top-1/2 right-2 size-5 -translate-y-1/2">
-          <span className="absolute inset-0 inline-flex items-center justify-center font-medium text-muted-foreground text-xs transition-opacity group-focus-within/del:opacity-0 group-hover/del:opacity-0">
+          <span className="text-muted-foreground absolute inset-0 inline-flex items-center justify-center text-xs font-medium transition-opacity group-focus-within/del:opacity-0 group-hover/del:opacity-0">
             {value.length}
           </span>
           <button
             aria-label="Delete word"
-            className="absolute inset-0 inline-flex items-center justify-center rounded text-destructive opacity-0 transition-[opacity,colors] hover:bg-destructive/20 focus-visible:opacity-100 group-focus-within/del:opacity-100 group-hover/del:opacity-100"
+            className="text-destructive hover:bg-destructive/20 absolute inset-0 inline-flex items-center justify-center rounded opacity-0 transition-[opacity,colors] group-focus-within/del:opacity-100 group-hover/del:opacity-100 focus-visible:opacity-100"
             onClick={handleDelete}
             type="button"
           >
@@ -398,19 +396,19 @@ export function HintsList({
   );
 
   return (
-    <div className="@container rounded-xl border border-border bg-card p-4 shadow-card sm:p-5">
+    <div className="border-border bg-card shadow-card @container rounded-xl border p-4 sm:p-5">
       {/* Header row, word entry and letter filter, pinned together so they
           stay reachable on long lists. The negative margins stretch the opaque
           background across the card's padding so pinned slots don't show
           beside it. */}
-      <div className="sticky top-0 z-10 -mx-4 -mt-2 mb-2 bg-card px-4 py-2 sm:-mx-5 sm:px-5">
+      <div className="bg-card sticky top-0 z-10 -mx-4 -mt-2 mb-2 px-4 py-2 sm:-mx-5 sm:px-5">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-medium text-muted-foreground text-sm uppercase tracking-wide">
+          <h2 className="text-muted-foreground text-sm font-medium tracking-wide uppercase">
             Words
           </h2>
           <div className="flex flex-wrap items-center justify-end gap-2">
             <Button
-              className="gap-1.5 text-muted-foreground text-xs hover:text-destructive"
+              className="text-muted-foreground hover:text-destructive gap-1.5 text-xs"
               disabled={nothingToClear}
               onClick={handleOpenClearDialog}
               size="sm"
@@ -424,7 +422,7 @@ export function HintsList({
             <div className="relative @md:hidden">
               <select
                 aria-label="View"
-                className="h-7 appearance-none rounded-lg border border-border bg-transparent pr-7 pl-2.5 font-medium text-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                className="border-border focus-visible:border-ring focus-visible:ring-ring/50 h-7 appearance-none rounded-lg border bg-transparent pr-7 pl-2.5 text-xs font-medium outline-none focus-visible:ring-[3px]"
                 onChange={handleViewSelect}
                 value={view}
               >
@@ -435,14 +433,14 @@ export function HintsList({
                 ))}
               </select>
               <HugeiconsIcon
-                className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-muted-foreground"
+                className="text-muted-foreground pointer-events-none absolute top-1/2 right-2 -translate-y-1/2"
                 icon={ArrowDown01Icon}
                 size={13}
               />
             </div>
             <ToggleGroup
               aria-label="View"
-              className="@md:flex hidden items-center gap-0.5 rounded-lg border border-border p-0.5"
+              className="border-border hidden items-center gap-0.5 rounded-lg border p-0.5 @md:flex"
               onValueChange={handleViewChange}
               value={[view]}
             >
@@ -473,7 +471,7 @@ export function HintsList({
             value={globalInput}
           />
           {globalError ? (
-            <p className="mt-1 text-destructive text-xs">{globalError}</p>
+            <p className="text-destructive mt-1 text-xs">{globalError}</p>
           ) : null}
         </div>
 
@@ -483,7 +481,7 @@ export function HintsList({
             <button
               aria-pressed={letterFilter === null}
               className={cn(
-                "rounded-full px-2.5 py-0.5 font-medium text-xs transition-colors",
+                "rounded-full px-2.5 py-0.5 text-xs font-medium transition-colors",
                 letterFilter === null
                   ? "bg-primary text-primary-foreground"
                   : "bg-muted text-muted-foreground hover:bg-muted/70"
@@ -501,7 +499,7 @@ export function HintsList({
                 <button
                   aria-pressed={selected}
                   className={cn(
-                    "relative rounded-full px-2.5 py-0.5 font-medium font-mono text-xs transition-colors",
+                    "relative rounded-full px-2.5 py-0.5 font-mono text-xs font-medium transition-colors",
                     isCenter && "pl-4.5",
                     selected
                       ? "bg-primary text-primary-foreground"
@@ -538,7 +536,7 @@ export function HintsList({
       {/* Groups grid */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {visibleGroups.length === 0 && (
-          <p className="col-span-2 py-4 text-center text-muted-foreground text-sm">
+          <p className="text-muted-foreground col-span-2 py-4 text-center text-sm">
             No groups match the current filters.
           </p>
         )}
@@ -548,10 +546,10 @@ export function HintsList({
           const availableLengths = availableLengthsByLetter[prefix[0]] ?? [];
           const showLengths = !complete && availableLengths.length > 0;
           return (
-            <div className="rounded-lg border border-border p-3" key={prefix}>
+            <div className="border-border rounded-lg border p-3" key={prefix}>
               <div className="mb-2 flex items-center justify-between gap-2">
                 <div className="flex min-w-0 items-center gap-2">
-                  <span className="font-bold font-mono text-card-foreground text-sm">
+                  <span className="text-card-foreground font-mono text-sm font-bold">
                     {prefix}
                   </span>
                   {showLengths ? (
@@ -561,7 +559,7 @@ export function HintsList({
                     >
                       {availableLengths.map((len) => (
                         <span
-                          className="rounded bg-muted px-1 py-0.5 font-mono text-[11px] text-muted-foreground tabular-nums"
+                          className="bg-muted text-muted-foreground rounded px-1 py-0.5 font-mono text-[11px] tabular-nums"
                           key={len}
                         >
                           {len}
@@ -574,7 +572,7 @@ export function HintsList({
                   className={cn(
                     "rounded-full px-2 py-0.5 text-xs tabular-nums",
                     complete
-                      ? "bg-primary/25 font-semibold text-foreground"
+                      ? "bg-primary/25 text-foreground font-semibold"
                       : "bg-muted text-muted-foreground"
                   )}
                 >

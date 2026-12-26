@@ -8,7 +8,7 @@ A single day's New York Times Spelling Bee, identified in this app by its **date
 
 ## Letter set
 
-The **seven** letters that make up a puzzle. Distinct from the matrix's rows (see Matrix): a puzzle always has exactly seven letters, but the matrix only lists letters that *begin* at least one answer, so the letter set cannot be recovered from the matrix. Its authoritative source is sbsolver's letter string (the `#string` input value / URL path, e.g. `Rdginow`), which lists all seven with the center letter capitalized. A hand-pasted grid carries no letter string, so a hand-pasted puzzle's letter set may be incomplete and must be confirmed by the user.
+The **seven** letters that make up a puzzle. Distinct from the matrix's rows (see Matrix): a puzzle always has exactly seven letters, but the matrix only lists letters that _begin_ at least one answer, so the letter set cannot be recovered from the matrix. Its authoritative source is sbsolver's letter string (the `#string` input value / URL path, e.g. `Rdginow`), which lists all seven with the center letter capitalized. A hand-pasted grid carries no letter string, so a hand-pasted puzzle's letter set may be incomplete and must be confirmed by the user.
 
 ## Center letter
 
@@ -16,11 +16,11 @@ The one puzzle letter that must appear in **every** answer. sbsolver marks it tw
 
 ## Pangram
 
-An answer that uses **all seven** letters of the puzzle's letter set. A puzzle has at least one by definition (NYT guarantees it). The pangram *count* is a static property of the puzzle definition, alongside the grid and center letter — it is not derived from progress. It cannot be computed from the matrix alone, which only knows start letters, not the full letter set.
+An answer that uses **all seven** letters of the puzzle's letter set. A puzzle has at least one by definition (NYT guarantees it). The pangram _count_ is a static property of the puzzle definition, alongside the grid and center letter — it is not derived from progress. It cannot be computed from the matrix alone, which only knows start letters, not the full letter set.
 
 ## Matrix (a.k.a. Grid)
 
-The start-letter × word-length table: rows are **start letters** (the first letter of an answer), columns are word lengths, each cell is the count of answers that *begin* with that letter and have that length. Corresponds to sbsolver's `bee bee-grid` table.
+The start-letter × word-length table: rows are **start letters** (the first letter of an answer), columns are word lengths, each cell is the count of answers that _begin_ with that letter and have that length. Corresponds to sbsolver's `bee bee-grid` table.
 
 Rows are **not** the puzzle's seven letters (see Letter set): a puzzle letter that begins zero answers — even one used heavily mid-word — produces no row. So the matrix is a view over the answers grouped by start letter, never the source of the letter set.
 
@@ -35,5 +35,5 @@ The set of answer slots the solver fills in, grouped by **prefix**. One slot per
 
 The number of leading letters a hint is grouped by. **This app groups hints by 3-letter prefix** (e.g. `DRO`, `DRY`). This is a deliberate, load-bearing choice — the hint UI assumes it.
 
-- **2-letter tally** — sbsolver's main puzzle page lists hints at 2-letter grain (`DR x 4`). This is *coarser* than the app needs.
+- **2-letter tally** — sbsolver's main puzzle page lists hints at 2-letter grain (`DR x 4`). This is _coarser_ than the app needs.
 - **3-letter tally** — the finer breakdown (`DRO x 4`). On sbsolver this lives on a separate page per 2-letter prefix, reached by following the 2-letter tally's links. Assembling the app's 3-letter hint list from sbsolver therefore requires visiting every 2-letter prefix's page.

@@ -3,15 +3,16 @@
 import { isValidPuzzleId } from "@/lib/keys";
 import { fetchNytPuzzle, NytNotFoundError } from "@/lib/nyt";
 import { isPuzzleDateInRange, latestPuzzleDateISO } from "@/lib/puzzle-date";
+import type { ProgressWrite } from "@/lib/puzzle-store";
 import {
   clearAllWords,
   clearWordsForSlots,
   deletePuzzle,
-  type ProgressWrite,
   savePuzzle,
   setWord,
 } from "@/lib/puzzle-store";
-import { type ScrapeResult, scrapePuzzle } from "@/lib/sbsolver";
+import type { ScrapeResult } from "@/lib/sbsolver";
+import { scrapePuzzle } from "@/lib/sbsolver";
 import type { HintSlot, MatrixData, Puzzle } from "@/lib/types";
 
 /** Outcome of fetching a puzzle (NYT or sbsolver) for the setup form. */

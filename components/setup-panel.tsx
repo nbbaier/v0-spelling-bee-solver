@@ -1,18 +1,10 @@
 "use client";
 
 import { cn } from "cn";
+import type { ChangeEvent, KeyboardEvent, MouseEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { FetchPuzzleResult } from "@/app/actions";
 import {
-  type ChangeEvent,
-  type KeyboardEvent,
-  type MouseEvent,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
-import {
-  type FetchPuzzleResult,
   fetchPuzzleByDateAction,
   fetchPuzzleFromUrlAction,
 } from "@/app/actions";
@@ -105,7 +97,7 @@ function CenterLetterPicker({
             <button
               aria-pressed={selected}
               className={cn(
-                "rounded-full px-2.5 py-0.5 font-medium font-mono text-xs transition-colors",
+                "rounded-full px-2.5 py-0.5 font-mono text-xs font-medium transition-colors",
                 selected
                   ? "bg-primary text-primary-foreground"
                   : "bg-muted text-muted-foreground hover:bg-muted/60"
@@ -161,7 +153,7 @@ function LetterSetInput({
           All seven puzzle letters. Fetched automatically.
         </p>
       ) : (
-        <p className="rounded-md bg-amber-500/10 px-3 py-2 text-foreground text-xs">
+        <p className="text-foreground rounded-md bg-amber-500/10 px-3 py-2 text-xs">
           Confirm all 7 puzzle letters. A pasted grid only lists letters that
           begin an answer, so add any that appear only in the middle of a word.
         </p>
@@ -187,21 +179,21 @@ function FetchStatusMessages({
     <>
       {fetchError ? (
         <p
-          className="rounded-md bg-destructive/10 px-3 py-2 text-destructive text-sm"
+          className="bg-destructive/10 text-destructive rounded-md px-3 py-2 text-sm"
           role="alert"
         >
           {fetchError}
         </p>
       ) : null}
       {fetchedDate && fetchedDate !== date ? (
-        <p className="rounded-md bg-primary/10 px-3 py-2 text-foreground text-xs">
+        <p className="bg-primary/10 text-foreground rounded-md px-3 py-2 text-xs">
           Fetched the puzzle for{" "}
           <span className="font-semibold">{fetchedDate}</span> — it will be
           saved under that date.
         </p>
       ) : null}
       {failedPrefixes.length > 0 ? (
-        <p className="rounded-md bg-amber-500/10 px-3 py-2 text-foreground text-xs">
+        <p className="text-foreground rounded-md bg-amber-500/10 px-3 py-2 text-xs">
           Couldn&apos;t fetch the 3-letter hints for{" "}
           <span className="font-mono font-semibold">
             {failedPrefixes.join(", ")}
@@ -553,21 +545,21 @@ export function SetupPanel({
 
   return (
     <div className="w-full">
-      <div className="rounded-xl border border-border bg-card p-6 shadow-card">
+      <div className="border-border bg-card shadow-card rounded-xl border p-6">
         <div className="mb-6 space-y-1.5">
-          <h2 className="font-semibold text-card-foreground text-lg">
+          <h2 className="text-card-foreground text-lg font-semibold">
             Load a puzzle
           </h2>
-          <p className="max-w-md text-muted-foreground text-sm leading-relaxed">
+          <p className="text-muted-foreground max-w-md text-sm leading-relaxed">
             Pick a date to load that day&apos;s puzzle from the NYT, or load
             sample data for development.
           </p>
         </div>
 
         {/* Mode toggle */}
-        <div className="mb-6 flex gap-2 rounded-lg border border-border bg-muted/40 p-1">
+        <div className="border-border bg-muted/40 mb-6 flex gap-2 rounded-lg border p-1">
           <button
-            className={`flex-1 rounded-md px-3 py-2 font-medium text-sm transition-colors ${
+            className={`flex-1 rounded-md px-3 py-2 text-sm font-medium transition-colors ${
               mode === "date"
                 ? "bg-card text-foreground shadow-sm"
                 : "text-muted-foreground hover:text-foreground"
@@ -578,7 +570,7 @@ export function SetupPanel({
             Real puzzle
           </button>
           <button
-            className={`flex-1 rounded-md px-3 py-2 font-medium text-sm transition-colors ${
+            className={`flex-1 rounded-md px-3 py-2 text-sm font-medium transition-colors ${
               mode === "sample"
                 ? "bg-card text-foreground shadow-sm"
                 : "text-muted-foreground hover:text-foreground"
@@ -636,8 +628,8 @@ export function SetupPanel({
                 />
               </div>
 
-              <details className="rounded-lg border border-border bg-muted/30 px-4 py-3">
-                <summary className="cursor-pointer font-medium text-muted-foreground text-sm">
+              <details className="border-border bg-muted/30 rounded-lg border px-4 py-3">
+                <summary className="text-muted-foreground cursor-pointer text-sm font-medium">
                   Paste a sbsolver URL instead (currently blocked)
                 </summary>
                 <div className="mt-3 space-y-2">
@@ -662,7 +654,7 @@ export function SetupPanel({
                       {fetching ? "Fetching…" : "Fetch"}
                     </Button>
                   </div>
-                  <p className="rounded-md bg-amber-500/10 px-3 py-2 text-foreground text-xs">
+                  <p className="text-foreground rounded-md bg-amber-500/10 px-3 py-2 text-xs">
                     sbsolver currently blocks automated requests, so this fetch
                     will likely fail. Paste the grid and hints by hand instead.
                   </p>
@@ -716,7 +708,7 @@ export function SetupPanel({
                 </>
               ) : (
                 <button
-                  className="text-muted-foreground text-sm underline underline-offset-4 hover:text-foreground"
+                  className="text-muted-foreground hover:text-foreground text-sm underline underline-offset-4"
                   disabled={fetching}
                   onClick={handleShowFields}
                   type="button"
@@ -726,13 +718,13 @@ export function SetupPanel({
               )}
             </>
           ) : (
-            <div className="space-y-1 rounded-lg border border-border bg-muted/30 px-4 py-4 text-muted-foreground text-sm leading-relaxed">
-              <p className="font-medium text-foreground">
+            <div className="border-border bg-muted/30 text-muted-foreground space-y-1 rounded-lg border px-4 py-4 text-sm leading-relaxed">
+              <p className="text-foreground font-medium">
                 Sample puzzle loaded
               </p>
               <p>
                 A realistic dummy dataset will be saved under{" "}
-                <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">
+                <code className="bg-muted rounded px-1 py-0.5 font-mono text-xs">
                   sbs:sample:*
                 </code>{" "}
                 — separate from any real puzzle data. Use it to test the
@@ -743,7 +735,7 @@ export function SetupPanel({
 
           {error ? (
             <p
-              className="rounded-md bg-destructive/10 px-3 py-2 text-destructive text-sm"
+              className="bg-destructive/10 text-destructive rounded-md px-3 py-2 text-sm"
               role="alert"
             >
               {error}

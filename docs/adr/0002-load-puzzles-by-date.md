@@ -8,7 +8,7 @@ We kept URL paste rather than removing it because the derivation depends on sbso
 
 ## Consequences
 
-- **Out-of-range dates can't be trusted to fail loudly.** Out-of-range puzzle numbers don't 404 cleanly — sbsolver redirects to a gridless homepage or returns 503. So the range is guarded *client-side* (`isPuzzleDateInRange`: real calendar date, between the first puzzle and today) before a request is ever made.
+- **Out-of-range dates can't be trusted to fail loudly.** Out-of-range puzzle numbers don't 404 cleanly — sbsolver redirects to a gridless homepage or returns 503. So the range is guarded _client-side_ (`isPuzzleDateInRange`: real calendar date, between the first puzzle and today) before a request is ever made.
 - **The numbering assumption is verified server-side, not trusted.** `fetchPuzzleByDateAction` scrapes the resolved page, then compares the scraped `<title>` date against the requested date. A mismatch is surfaced as an error pointing the user at the URL fallback, rather than silently loading the wrong day's puzzle. This is the safety net for the linear-mapping assumption.
 - **Date math is anchored at UTC noon** to keep the whole-day division immune to DST/timezone rounding, and "today" is computed in US Eastern (`latestPuzzleDateISO`) to match sbsolver's own dating — a user east of Eastern can't pick a local "today" whose puzzle isn't published yet.
 - Reversing the decision is contained: the date→number logic lives entirely in `lib/puzzle-date.ts`, and the scrape path is unchanged.
