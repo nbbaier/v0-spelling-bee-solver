@@ -3,14 +3,11 @@
 import ArrowDown01Icon from "@hugeicons/core-free-icons/ArrowDown01Icon";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { cn } from "cn";
-import { type PointerEvent, useCallback, useId, useState } from "react";
+import type { PointerEvent } from "react";
+import { useCallback, useId, useState } from "react";
 import { Button } from "@/components/ui/button";
-import {
-  type CellPosition,
-  type Highlight,
-  highlightFor,
-  TOTAL,
-} from "@/lib/crosshair";
+import type { CellPosition, Highlight } from "@/lib/crosshair";
+import { highlightFor, TOTAL } from "@/lib/crosshair";
 import type { Derived } from "@/lib/derive";
 import { normalizeLetterSet } from "@/lib/letters";
 import type { Puzzle } from "@/lib/types";
@@ -63,10 +60,10 @@ function Cell({
   return (
     <td
       className={cn(
-        "border border-border px-2 py-1.5 text-center text-sm tabular-nums",
+        "border-border border px-2 py-1.5 text-center text-sm tabular-nums",
         emphasis && "font-semibold",
         empty && "bg-muted/40 text-muted-foreground/40",
-        !empty && complete && "bg-primary/25 font-semibold text-foreground",
+        !empty && complete && "bg-primary/25 text-foreground font-semibold",
         !(empty || complete) && found > 0 && "bg-primary/8 text-foreground",
         crosshair.className
       )}
@@ -89,7 +86,7 @@ function SumHeader({
   return (
     <th
       className={cn(
-        "border border-border bg-secondary font-medium text-secondary-foreground text-xs uppercase tracking-wide",
+        "border-border bg-secondary text-secondary-foreground border text-xs font-medium tracking-wide uppercase",
         className,
         crosshair.className
       )}
@@ -112,7 +109,7 @@ function PangramNote({
 }) {
   const noun = (pangramCount ?? pangramsFound) === 1 ? "pangram" : "pangrams";
   return (
-    <span className="inline-flex items-center rounded-full bg-muted px-2.5 py-0.5 font-medium font-mono text-muted-foreground text-xs tabular-nums transition-colors">
+    <span className="bg-muted text-muted-foreground inline-flex items-center rounded-full px-2.5 py-0.5 font-mono text-xs font-medium tabular-nums transition-colors">
       {pangramCount === null
         ? `${pangramsFound} ${noun}`
         : `${pangramsFound}/${pangramCount} ${noun}`}
@@ -141,7 +138,7 @@ function MatrixFooter({
             return (
               <span
                 className={cn(
-                  "inline-flex items-center rounded-full px-2.5 py-0.5 font-medium font-mono text-xs transition-colors",
+                  "inline-flex items-center rounded-full px-2.5 py-0.5 font-mono text-xs font-medium transition-colors",
                   isCenter
                     ? "bg-primary text-primary-foreground"
                     : "bg-muted text-muted-foreground"
@@ -173,10 +170,10 @@ function MatrixFooter({
     <p className="flex flex-1 items-center gap-1.5">
       <span
         aria-hidden="true"
-        className="inline-block size-1.5 rounded-full bg-primary"
+        className="bg-primary inline-block size-1.5 rounded-full"
       />
       Center letter:
-      <span className="font-mono font-semibold text-foreground">
+      <span className="text-foreground font-mono font-semibold">
         {centerLetter}
       </span>
     </p>
@@ -209,7 +206,7 @@ export function MatrixGrid({
   const toggleExpanded = useCallback(() => setExpanded((open) => !open), []);
 
   return (
-    <div className="overflow-hidden rounded-xl border border-border bg-card shadow-card">
+    <div className="border-border bg-card shadow-card overflow-hidden rounded-xl border">
       {/* Only the table scrolls; the footer stays put below it. */}
       <div className="overflow-x-auto" hidden={!expanded} id={tableId}>
         <table
@@ -221,7 +218,7 @@ export function MatrixGrid({
               {/* The corner is on no line, so entering it clears the crosshair
                   without the pointer leaving the table. */}
               <th
-                className="sticky left-0 z-10 border border-border bg-card px-3 py-2 text-left font-medium text-muted-foreground text-xs uppercase tracking-wide"
+                className="border-border bg-card text-muted-foreground sticky left-0 z-10 border px-3 py-2 text-left text-xs font-medium tracking-wide uppercase"
                 onPointerEnter={crosshair.clear}
               >
                 Letter
@@ -231,7 +228,7 @@ export function MatrixGrid({
                 return (
                   <th
                     className={cn(
-                      "border border-border bg-card px-2 py-2 text-center font-semibold text-card-foreground text-sm",
+                      "border-border bg-card text-card-foreground border px-2 py-2 text-center text-sm font-semibold",
                       header.className
                     )}
                     key={len}
@@ -256,7 +253,7 @@ export function MatrixGrid({
                   <th
                     aria-label={isCenter ? `Center letter ${letter}` : letter}
                     className={cn(
-                      "sticky left-0 z-10 border border-border px-3 py-1.5 text-left font-bold text-card-foreground text-sm",
+                      "border-border text-card-foreground sticky left-0 z-10 border px-3 py-1.5 text-left text-sm font-bold",
                       // Sticky cells need an opaque fill or scrolled cells show
                       // through; the center tint is mixed into the card colour.
                       isCenter
@@ -273,7 +270,7 @@ export function MatrixGrid({
                       {isCenter && (
                         <span
                           aria-hidden="true"
-                          className="inline-block size-1.5 rounded-full bg-primary"
+                          className="bg-primary inline-block size-1.5 rounded-full"
                         />
                       )}
                     </span>
@@ -324,7 +321,7 @@ export function MatrixGrid({
           footer stays. The open state resets on reload (remembering it is #8). */}
       <div
         className={cn(
-          "flex items-center gap-1.5 px-3 py-2 text-muted-foreground text-xs",
+          "text-muted-foreground flex items-center gap-1.5 px-3 py-2 text-xs",
           expanded && "border-border border-t"
         )}
       >
@@ -338,7 +335,7 @@ export function MatrixGrid({
           aria-controls={tableId}
           aria-expanded={expanded}
           aria-label={expanded ? "Hide matrix" : "Show matrix"}
-          className="ml-auto shrink-0 text-muted-foreground aria-expanded:bg-transparent aria-expanded:text-muted-foreground aria-expanded:hover:bg-muted aria-expanded:hover:text-foreground"
+          className="text-muted-foreground aria-expanded:text-muted-foreground aria-expanded:hover:bg-muted aria-expanded:hover:text-foreground ml-auto shrink-0 aria-expanded:bg-transparent"
           onClick={toggleExpanded}
           size="icon-xs"
           title={expanded ? "Hide matrix" : "Show matrix"}

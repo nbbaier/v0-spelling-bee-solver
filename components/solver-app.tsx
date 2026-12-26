@@ -179,7 +179,7 @@ export function SolverApp({ date }: SolverAppProps) {
   const renderHeaderDateControl = () => {
     if (isSample) {
       return (
-        <span className="rounded-full border border-primary/40 bg-primary/10 px-3 py-1 font-medium text-foreground/80 text-xs">
+        <span className="border-primary/40 bg-primary/10 text-foreground/80 rounded-full border px-3 py-1 text-xs font-medium">
           Sample data
         </span>
       );
@@ -208,7 +208,7 @@ export function SolverApp({ date }: SolverAppProps) {
   const renderBody = () => {
     if (phase === "loading") {
       return (
-        <div className="py-20 text-center text-muted-foreground text-sm">
+        <div className="text-muted-foreground py-20 text-center text-sm">
           Loading puzzle…
         </div>
       );
@@ -307,11 +307,11 @@ export function SolverApp({ date }: SolverAppProps) {
     <main className="mx-auto min-h-svh w-full max-w-208 px-4 pt-8 pb-24 sm:px-6 sm:pt-12">
       <header className="mb-8 flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary font-bold text-lg text-primary-foreground">
+          <div className="bg-primary text-primary-foreground flex h-10 w-10 items-center justify-center rounded-lg text-lg font-bold">
             B
           </div>
           <div>
-            <h1 className="font-semibold text-2xl text-foreground tracking-tight">
+            <h1 className="text-foreground text-2xl font-semibold tracking-tight">
               Spelling Bee Solver
             </h1>
           </div>

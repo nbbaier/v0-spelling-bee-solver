@@ -1,13 +1,8 @@
 "use client";
 
 import { Dialog } from "@base-ui/react/dialog";
-import {
-  type ChangeEvent,
-  type FormEvent,
-  useCallback,
-  useRef,
-  useState,
-} from "react";
+import type { ChangeEvent, FormEvent } from "react";
+import { useCallback, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -26,7 +21,6 @@ export function FeedbackWidget() {
   const handleSubmit = useCallback(
     async (event: FormEvent<HTMLFormElement>) => {
       event.preventDefault();
-      // biome-ignore lint/suspicious/noUnnecessaryConditions: another submission can set this mutable ref while awaiting the server.
       if (submitting.current) {
         return;
       }
@@ -59,7 +53,6 @@ export function FeedbackWidget() {
   );
 
   const handleOpenChange = useCallback((nextOpen: boolean) => {
-    // biome-ignore lint/suspicious/noUnnecessaryConditions: the submit callback mutates this ref while its request is pending.
     if (!submitting.current) {
       setOpen(nextOpen);
       if (nextOpen) {
@@ -89,8 +82,8 @@ export function FeedbackWidget() {
         </Dialog.Trigger>
         <Dialog.Portal>
           <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/30 backdrop-blur-xs" />
-          <Dialog.Popup className="fixed top-1/2 left-1/2 z-50 grid max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto rounded-xl bg-popover p-5 text-popover-foreground shadow-lg ring-1 ring-foreground/10">
-            <Dialog.Title className="font-semibold text-lg">
+          <Dialog.Popup className="bg-popover text-popover-foreground ring-foreground/10 fixed top-1/2 left-1/2 z-50 grid max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto rounded-xl p-5 shadow-lg ring-1">
+            <Dialog.Title className="text-lg font-semibold">
               Send feedback
             </Dialog.Title>
             <Dialog.Description className="text-muted-foreground text-sm">

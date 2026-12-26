@@ -37,6 +37,7 @@ Focus on **configuration hints** before anything else. These appear at the top o
 ### Step 3: Address hints by adjusting knip.json
 
 Fix configuration hints before addressing reported issues. Common adjustments:
+
 - Enable/disable plugins for detected frameworks
 - Add entry patterns for non-standard entry points
 - Configure workspace settings for monorepos
@@ -84,12 +85,14 @@ This excludes test files, config files, and other non-production entry points. D
 ## Cleanup Confidence Levels
 
 ### Auto-delete (high confidence):
+
 - Unused exports that are clearly internal (not part of public API)
 - Unused type exports
 - Unused dependencies (remove from package.json)
 - Unused files that are clearly orphaned (not entry points, not config files)
 
 ### Ask first (needs clarification):
+
 - Files that might be entry points or dynamically imported
 - Exports that might be part of a public API (index.ts, lib exports)
 - Dependencies that might be used via CLI or peer dependencies
@@ -114,6 +117,7 @@ Only use `--fix` after the configuration-first workflow is complete.
 ## Error Handling
 
 If knip exits with code 2 (unexpected error like "error loading file"):
+
 - Check if a config file exists — if not, create `knip.json` in the project root
 - Check for known issues at knip.dev
 - Review the configuration reference for syntax/option errors

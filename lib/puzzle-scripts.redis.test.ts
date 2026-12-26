@@ -1,8 +1,9 @@
-import { type ChildProcess, spawn, spawnSync } from "node:child_process";
+import type { ChildProcess } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it as test } from "vitest";
 import {
   CLEAR_SLOTS_SCRIPT,
   CLEAR_WORDS_SCRIPT,
@@ -110,7 +111,7 @@ describe.skipIf(!hasRedis)("puzzle progress scripts", () => {
     return JSON.parse(evalScript(port, dir, script, keys, args));
   }
 
-  it("returns the remaining words after selective clears and single-word removal", () => {
+  test("returns the remaining words after selective clears and single-word removal", () => {
     redisCli(port, ["FLUSHDB"]);
     redisCli(port, ["MSET", keys[0], matrix, keys[1], prefixes]);
     expect(snapshot(SET_WORD_SCRIPT, ["0", "DON-0", "DONUT"])).toEqual(
@@ -125,7 +126,7 @@ describe.skipIf(!hasRedis)("puzzle progress scripts", () => {
     expect(redisCli(port, ["EXISTS", keys[2]])).toBe("0");
   });
 
-  it("rejects missing matrices but still clears when only prefixes are missing", () => {
+  test("rejects missing matrices but still clears when only prefixes are missing", () => {
     redisCli(port, ["FLUSHDB"]);
     expect(evalScript(port, dir, CLEAR_WORDS_SCRIPT, keys, ["0"])).toBe("0");
     redisCli(port, ["SET", keys[0], matrix]);
@@ -136,7 +137,7 @@ describe.skipIf(!hasRedis)("puzzle progress scripts", () => {
     expect(redisCli(port, ["GET", keys[3]])).toBe("1");
   });
 
-  it("keeps large slot lists within Lua argument limits", () => {
+  test("keeps large slot lists within Lua argument limits", () => {
     const batch = ["large:matrix", "large:slots", "large:words"];
     redisCli(port, ["SET", batch[0], matrix]);
     redisCli(port, [
@@ -151,7 +152,7 @@ describe.skipIf(!hasRedis)("puzzle progress scripts", () => {
     expect(evalScript(port, dir, READ_COMPLETION_SCRIPT, batch, [])).toBe("1");
   });
 
-  it("counts only entered current slots against the declared matrix cells", () => {
+  test("counts only entered current slots against the declared matrix cells", () => {
     const legacy = (total: number) =>
       JSON.stringify({
         grid: { D: { 4: total, 5: 9 }, X: { 4: 9 } },
@@ -193,7 +194,7 @@ describe.skipIf(!hasRedis)("puzzle progress scripts", () => {
     );
   });
 
-  it("keeps two same-generation slot writes and rejects a write from before a clear", () => {
+  test("keeps two same-generation slot writes and rejects a write from before a clear", () => {
     redisCli(port, ["FLUSHDB"]);
     expect(
       JSON.parse(
@@ -226,7 +227,7 @@ describe.skipIf(!hasRedis)("puzzle progress scripts", () => {
     expect(redisCli(port, ["HGET", keys[2], "DON-0"])).toBe("DONUT");
   });
 
-  it("does not recreate entered words after the puzzle is deleted", () => {
+  test("does not recreate entered words after the puzzle is deleted", () => {
     redisCli(port, ["FLUSHDB"]);
     evalScript(port, dir, SAVE_PUZZLE_SCRIPT, keys, [
       matrix,
@@ -267,7 +268,7 @@ describe.skipIf(!hasRedis)("puzzle progress scripts", () => {
     );
   });
 
-  it("keeps a word on a slot the new definition still has and deletes the rest", () => {
+  test("keeps a word on a slot the new definition still has and deletes the rest", () => {
     redisCli(port, ["FLUSHDB"]);
     evalScript(port, dir, SAVE_PUZZLE_SCRIPT, keys, [
       matrix,
@@ -294,7 +295,7 @@ describe.skipIf(!hasRedis)("puzzle progress scripts", () => {
     expect(redisCli(port, ["HGET", keys[2], "DOO-0"])).toBe("");
   });
 
-  it("reads words and generation from the same moment", () => {
+  test("reads words and generation from the same moment", () => {
     redisCli(port, ["FLUSHDB"]);
     evalScript(port, dir, SAVE_PUZZLE_SCRIPT, keys, [
       matrix,
