@@ -88,8 +88,10 @@ function CenterLetterPicker({
   );
 
   return (
-    <div className="space-y-2">
-      <Label>Center letter</Label>
+    <fieldset className="min-w-0 space-y-2">
+      <legend className="text-sm leading-none font-medium">
+        Center letter
+      </legend>
       <div className="flex flex-wrap items-center gap-1.5">
         {letters.map((l) => {
           const selected = value === l;
@@ -116,7 +118,7 @@ function CenterLetterPicker({
         The required letter for every answer. Fetched from the NYT
         automatically; pick it manually if you pasted the grid by hand.
       </p>
-    </div>
+    </fieldset>
   );
 }
 
@@ -586,13 +588,14 @@ export function SetupPanel({
           {mode === "date" ? (
             <>
               <div className="space-y-2">
-                <Label>Puzzle date</Label>
+                <Label htmlFor="puzzle-date">Puzzle date</Label>
                 <div className="flex items-center gap-3">
                   <DatePicker
                     completedDates={completedDates}
                     disabled={!datesReady}
                     disabledDates={datesWithData}
                     enabledDateIndicator
+                    id="puzzle-date"
                     maxDate={parseLocalDate(latestPuzzleDateISO())}
                     minDate={parseLocalDate(FIRST_PUZZLE_ISO)}
                     onDateChange={handleDatePickerChange}

@@ -16,6 +16,8 @@ interface DatePickerProps {
   disabled?: boolean;
   disabledDates?: Date[];
   enabledDateIndicator?: boolean;
+  /** Id for the trigger button, so a `<label htmlFor>` can name it. */
+  id?: string;
   maxDate?: Date;
   minDate?: Date;
   onDateChange: (date: Date) => void;
@@ -60,6 +62,7 @@ export function DatePicker({
   disabledDates = [],
   enabledDateIndicator = false,
   completedDates = [],
+  id,
   minDate,
   maxDate,
 }: DatePickerProps) {
@@ -113,6 +116,7 @@ export function DatePicker({
           <Button
             className="w-auto justify-start text-left font-normal"
             disabled={disabled}
+            id={id}
             variant="outline"
           >
             {value.toLocaleDateString("en-US", {
