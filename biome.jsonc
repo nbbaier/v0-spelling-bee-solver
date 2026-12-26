@@ -23,6 +23,17 @@
   },
   "overrides": [
     {
+      // Tests define a throwaway probe component per case; it mounts once.
+      "includes": ["**/*.test.tsx"],
+      "linter": {
+        "rules": {
+          "correctness": {
+            "noComponentHookFactories": "off"
+          }
+        }
+      }
+    },
+    {
       "includes": ["package.json"],
       "json": { "formatter": { "expand": "auto" } }
     },
