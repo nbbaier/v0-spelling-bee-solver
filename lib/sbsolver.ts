@@ -14,13 +14,15 @@ import { parse } from "node-html-parser";
 const ALLOWED_HOST = "www.sbsolver.com";
 const POOL_SIZE = 5;
 
-const PUZZLE_PATH_RE = /^\/(?:nt|n|s)\/([A-Za-z0-9]+)/u;
+const PUZZLE_PATH_RE = /^\/(?:nt|n|s)\/(?<id>[A-Za-z0-9]+)/u;
 /** Prefix links may be `/nt/<id>/<prefix>` or `/nt/<id>/<number>/<prefix>`. */
-const PREFIX_HREF_RE = /\/nt\/[A-Za-z]+(?:\/\d+)?\/([a-z]{2})(?:[#?].*)?$/u;
+const PREFIX_HREF_RE =
+  /\/nt\/[A-Za-z]+(?:\/\d+)?\/(?<prefix>[a-z]{2})(?:[#?].*)?$/u;
 const THREE_LETTER_RE = /[A-Za-z]{2,}\s*[x×*]\s*\d+/u;
-const TITLE_DATE_RE = /([A-Za-z]+)\s+(\d{1,2}),\s+(\d{4})/u;
+const TITLE_DATE_RE =
+  /(?<month>[A-Za-z]+)\s+(?<day>\d{1,2}),\s+(?<year>\d{4})/u;
 /** Hive yellow-hexagon alt text, e.g. `"center letter R"`. */
-const CENTER_ALT_RE = /^center letter ([A-Za-z])$/u;
+const CENTER_ALT_RE = /^center letter (?<letter>[A-Za-z])$/u;
 const FIRST_UPPERCASE_RE = /[A-Z]/u;
 const LETTER_RE = /[A-Za-z]/gu;
 
@@ -92,7 +94,7 @@ function validateUrl(raw: string): URL {
     );
   }
   u.protocol = "https:";
-  u.pathname = `/nt/${m[1]}`;
+  u.pathname = `/nt/${m.groups?.id}`;
   return u;
 }
 
@@ -145,7 +147,7 @@ function parsePrefixLinks(
     if (!m) {
       continue;
     }
-    const prefix = m[1].toUpperCase();
+    const prefix = (m.groups?.prefix ?? "").toUpperCase();
     if (seen.has(prefix)) {
       continue;
     }
@@ -172,11 +174,11 @@ function parseThreeLetterCells(root: Root): string[] {
  */
 function parseDate(root: Root): string | null {
   const title = root.querySelector("title")?.text ?? "";
-  const dm = title.match(TITLE_DATE_RE);
-  if (dm) {
-    const month = MONTHS[dm[1].toLowerCase()];
+  const groups = title.match(TITLE_DATE_RE)?.groups;
+  if (groups) {
+    const month = MONTHS[groups.month.toLowerCase()];
     if (month) {
-      return `${dm[3]}-${String(month).padStart(2, "0")}-${dm[2].padStart(2, "0")}`;
+      return `${groups.year}-${String(month).padStart(2, "0")}-${groups.day.padStart(2, "0")}`;
     }
   }
   return null;
@@ -189,9 +191,9 @@ function parseDate(root: Root): string | null {
 function parseCenterLetter(root: Root): string | null {
   for (const img of root.querySelectorAll("img")) {
     const alt = img.getAttribute("alt") ?? "";
-    const m = alt.match(CENTER_ALT_RE);
-    if (m) {
-      return m[1].toUpperCase();
+    const letter = alt.match(CENTER_ALT_RE)?.groups?.letter;
+    if (letter) {
+      return letter.toUpperCase();
     }
   }
   const value = root.querySelector("input#string")?.getAttribute("value") ?? "";

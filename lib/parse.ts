@@ -4,7 +4,7 @@ const LETTER_RE = /^[A-Za-z]$/u;
 const NEWLINE_RE = /\r?\n/u;
 const TRAILING_WS_RE = /\s+$/u;
 const INT_RE = /^\d+$/u;
-const HINT_RE = /([A-Za-z]{2,})\s*[x×*]\s*(\d+)/gu;
+const HINT_RE = /(?<prefix>[A-Za-z]{2,})\s*[x×*]\s*(?<count>\d+)/gu;
 
 /** Output of {@link parseMatrix}; `centerLetter` is always `null` (the grid has none). */
 export interface MatrixParseResult {
@@ -132,8 +132,9 @@ export function parseHints(raw: string): HintSlot[] {
   HINT_RE.lastIndex = 0;
   let match = HINT_RE.exec(raw);
   while (match !== null) {
-    const prefix = match[1].toUpperCase();
-    const count = Number.parseInt(match[2], 10);
+    const { prefix: rawPrefix, count: rawCount } = match.groups ?? {};
+    const prefix = rawPrefix.toUpperCase();
+    const count = Number.parseInt(rawCount, 10);
     for (let i = 0; i < count; i += 1) {
       slots.push({ id: `${prefix}-${slots.length}`, prefix, word: null });
     }
