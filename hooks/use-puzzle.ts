@@ -11,11 +11,8 @@ import {
 } from "@/app/actions";
 import { isPuzzleComplete } from "@/lib/derive";
 import { isSampleId } from "@/lib/keys";
-import {
-  type PuzzleResponse,
-  withoutWords,
-  withSlotWord,
-} from "@/lib/puzzle-view";
+import type { PuzzleResponse } from "@/lib/puzzle-view";
+import { withoutWords, withSlotWord } from "@/lib/puzzle-view";
 import type { HintSlot, MatrixData, PuzzleDates } from "@/lib/types";
 
 const fetcher = async <T>(url: string): Promise<T> => {

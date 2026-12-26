@@ -8,7 +8,7 @@ import { act, useCallback, useEffect } from "react";
 
 import { createRoot } from "react-dom/client";
 import { SWRConfig } from "swr";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, it as test, vi } from "vitest";
 import { HintsList } from "@/components/hints-list";
 import type { Puzzle } from "@/lib/types";
 import { usePuzzle } from "./use-puzzle";
@@ -660,7 +660,7 @@ describe("usePuzzle overlapping word entry", () => {
   });
 });
 
-it.each([
+test.each([
   { date: "sample", expected: 0, saved: true },
   { date: "sample", expected: 1, saved: false },
   { date: BASE.date, expected: 1, saved: true },

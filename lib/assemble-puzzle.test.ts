@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { assemblePuzzle, type StoredMatrix } from "./assemble-puzzle";
+import type { StoredMatrix } from "./assemble-puzzle";
+import { assemblePuzzle } from "./assemble-puzzle";
 import type { HintSlot } from "./types";
 
 const PREFIXES: HintSlot[] = [

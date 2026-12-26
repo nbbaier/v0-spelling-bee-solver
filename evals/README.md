@@ -23,12 +23,12 @@ Runs use `claude -p`, so they bill to your Claude subscription. Artifacts for ea
 
 A variant is the agent's configuration, as plain files:
 
-| Path | Becomes |
-| --- | --- |
-| `variants/<name>/workspace/` | Copied over the repo root. Put `AGENTS.md`, `CLAUDE.md`, `.claude/skills/<skill>/SKILL.md` and `.claude/settings.json` here. |
-| `variants/<name>/user/` | Stands in for `~/.claude`. `CLAUDE.md` and `skills/` here are copied to the workspace's `.claude/`. |
-| `variants/<name>/system-prompt.md` | Appended to Claude Code's system prompt. |
-| `variants/<name>/variant.toml` | `model`, `effort`, `permission_mode`. |
+| Path                               | Becomes                                                                                                                      |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `variants/<name>/workspace/`       | Copied over the repo root. Put `AGENTS.md`, `CLAUDE.md`, `.claude/skills/<skill>/SKILL.md` and `.claude/settings.json` here. |
+| `variants/<name>/user/`            | Stands in for `~/.claude`. `CLAUDE.md` and `skills/` here are copied to the workspace's `.claude/`.                          |
+| `variants/<name>/system-prompt.md` | Appended to Claude Code's system prompt.                                                                                     |
+| `variants/<name>/variant.toml`     | `model`, `effort`, `permission_mode`.                                                                                        |
 
 `baseline` leaves `workspace/` empty, so each case runs with the `AGENTS.md` the repo had at that case's `ref`. To try a change, copy `baseline` to a new directory, edit the files, and pass both names to `--variant`.
 
