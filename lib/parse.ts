@@ -1,10 +1,10 @@
 import type { HintSlot } from "./types";
 
-const LETTER_RE = /^[A-Za-z]$/;
-const NEWLINE_RE = /\r?\n/;
-const TRAILING_WS_RE = /\s+$/;
-const INT_RE = /^\d+$/;
-const HINT_RE = /([A-Za-z]{2,})\s*[x×*]\s*(\d+)/g;
+const LETTER_RE = /^[A-Za-z]$/u;
+const NEWLINE_RE = /\r?\n/u;
+const TRAILING_WS_RE = /\s+$/u;
+const INT_RE = /^\d+$/u;
+const HINT_RE = /([A-Za-z]{2,})\s*[x×*]\s*(\d+)/gu;
 
 /** Output of {@link parseMatrix}; `centerLetter` is always `null` (the grid has none). */
 export interface MatrixParseResult {

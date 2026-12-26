@@ -7,7 +7,7 @@
 export const FIRST_PUZZLE_ISO = "2018-05-09";
 const FIRST_PUZZLE_NUMBER = 1;
 const DAY_MS = 86_400_000;
-const ISO_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+const ISO_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/u;
 
 /**
  * UTC timestamp for noon on `iso` (`YYYY-MM-DD`).

@@ -9,9 +9,9 @@ import type { ScrapeResult } from "./sbsolver";
 // hand-pasting.
 
 const GAME_DATA_MARKER = "window.gameData";
-const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/u;
 const PREFIX_LENGTH = 3;
-const TRAILING_SEMICOLON_RE = /;$/;
+const TRAILING_SEMICOLON_RE = /;$/u;
 
 /** One puzzle entry from `window.gameData` (`today`, `yesterday`, …). */
 export interface NytPuzzle {

@@ -1,7 +1,7 @@
 import { allowedLetters } from "./letters";
 import type { HintSlot, MatrixData } from "./types";
 
-const GENERATION_DIGITS = /^\d+$/;
+const GENERATION_DIGITS = /^\d+$/u;
 
 /**
  * Reads the word-hash generation. A missing key, or a value written by an

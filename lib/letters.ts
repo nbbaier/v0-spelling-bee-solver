@@ -1,6 +1,6 @@
 import type { Puzzle } from "./types";
 
-const LETTER_RE = /[A-Za-z]/;
+const LETTER_RE = /[A-Za-z]/u;
 
 /**
  * Letters a valid answer may use: the union of {@link Puzzle.letterSet} and

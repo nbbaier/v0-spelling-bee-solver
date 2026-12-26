@@ -14,15 +14,15 @@ import { parse } from "node-html-parser";
 const ALLOWED_HOST = "www.sbsolver.com";
 const POOL_SIZE = 5;
 
-const PUZZLE_PATH_RE = /^\/(?:nt|n|s)\/([A-Za-z0-9]+)/;
+const PUZZLE_PATH_RE = /^\/(?:nt|n|s)\/([A-Za-z0-9]+)/u;
 /** Prefix links may be `/nt/<id>/<prefix>` or `/nt/<id>/<number>/<prefix>`. */
-const PREFIX_HREF_RE = /\/nt\/[A-Za-z]+(?:\/\d+)?\/([a-z]{2})(?:[#?].*)?$/;
-const THREE_LETTER_RE = /[A-Za-z]{2,}\s*[x×*]\s*\d+/;
-const TITLE_DATE_RE = /([A-Za-z]+)\s+(\d{1,2}),\s+(\d{4})/;
+const PREFIX_HREF_RE = /\/nt\/[A-Za-z]+(?:\/\d+)?\/([a-z]{2})(?:[#?].*)?$/u;
+const THREE_LETTER_RE = /[A-Za-z]{2,}\s*[x×*]\s*\d+/u;
+const TITLE_DATE_RE = /([A-Za-z]+)\s+(\d{1,2}),\s+(\d{4})/u;
 /** Hive yellow-hexagon alt text, e.g. `"center letter R"`. */
-const CENTER_ALT_RE = /^center letter ([A-Za-z])$/;
-const FIRST_UPPERCASE_RE = /[A-Z]/;
-const LETTER_RE = /[A-Za-z]/g;
+const CENTER_ALT_RE = /^center letter ([A-Za-z])$/u;
+const FIRST_UPPERCASE_RE = /[A-Z]/u;
+const LETTER_RE = /[A-Za-z]/gu;
 
 /** Parsed fields from a sbsolver puzzle page, as text the setup form consumes. */
 export interface ScrapeResult {
@@ -62,9 +62,9 @@ const MONTHS: Record<string, number> = {
 
 function clean(text: string): string {
   return text
-    .replace(/&nbsp;/gi, " ")
-    .replace(/ /g, " ")
-    .replace(/\s+/g, " ")
+    .replace(/&nbsp;/giu, " ")
+    .replace(/ /gu, " ")
+    .replace(/\s+/gu, " ")
     .trim();
 }
 

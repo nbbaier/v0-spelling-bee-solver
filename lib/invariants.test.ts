@@ -30,10 +30,10 @@ vi.mock("@/lib/puzzle-store", () => ({
 }));
 
 const REPO_ROOT = resolve(import.meta.dirname, "..");
-const SERVER_ONLY_IMPORT_RE = /^import "server-only";/m;
-const SOURCE_FILE_RE = /\.(ts|tsx|js|jsx|mjs)$/;
+const SERVER_ONLY_IMPORT_RE = /^import "server-only";/mu;
+const SOURCE_FILE_RE = /\.(ts|tsx|js|jsx|mjs)$/u;
 const DOC_REF_RE =
-  /\b(?:GLOSSARY\.md|CODING_STANDARDS\.md|docs\/[A-Za-z0-9_./-]+\.md|scripts\/README\.md)\b/g;
+  /\b(?:GLOSSARY\.md|CODING_STANDARDS\.md|docs\/[A-Za-z0-9_./-]+\.md|scripts\/README\.md)\b/gu;
 
 const INVALID_PUZZLE_IDS = [
   "",
