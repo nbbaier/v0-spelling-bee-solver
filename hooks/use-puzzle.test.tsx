@@ -55,8 +55,29 @@ describe("usePuzzle overlapping word entry", () => {
   let words: Record<string, string>;
   let generation: number;
   let api: ReturnType<typeof usePuzzle> | null;
+  let writeGate: Promise<void>;
+
+  // Hold the first response until React has processed both optimistic edits.
+  async function overlap(start: () => (Promise<void> | undefined)[]) {
+    const gate = Promise.withResolvers<void>();
+    writeGate = gate.promise;
+    let pending: Promise<unknown> | undefined;
+    await act(() => {
+      pending = Promise.all(start());
+    });
+    const started = {
+      clears: clearAllWordsAction.mock.calls.length,
+      words: setWordAction.mock.calls.length,
+    };
+    await act(async () => {
+      gate.resolve();
+      await pending;
+    });
+    return started;
+  }
 
   beforeEach(() => {
+    writeGate = Promise.resolve();
     words = {};
     generation = 0;
     api = null;
@@ -69,9 +90,7 @@ describe("usePuzzle overlapping word entry", () => {
         word: string | null,
         observed: number
       ) => {
-        await new Promise((resolve) => {
-          setTimeout(resolve, 40);
-        });
+        await writeGate;
         if (observed !== generation) {
           return { applied: false };
         }
@@ -85,9 +104,7 @@ describe("usePuzzle overlapping word entry", () => {
     );
     clearAllWordsAction.mockImplementation(
       async (_date: unknown, observed: number) => {
-        await new Promise((resolve) => {
-          setTimeout(resolve, 10);
-        });
+        await writeGate;
         if (observed !== generation) {
           return { applied: false };
         }
@@ -282,12 +299,11 @@ describe("usePuzzle overlapping word entry", () => {
       });
     });
 
-    await act(async () => {
-      await Promise.all([
-        api?.setWord("DON-0", "DONUT"),
-        api?.setWord("DOO-0", "DOOM"),
-      ]);
-    });
+    const started = await overlap(() => [
+      api?.setWord("DON-0", "DONUT"),
+      api?.setWord("DOO-0", "DOOM"),
+    ]);
+    expect(started).toEqual({ clears: 0, words: 1 });
 
     const found = Object.fromEntries(
       (api?.puzzle?.hints ?? []).map((slot) => [slot.id, slot.word])
@@ -323,9 +339,11 @@ describe("usePuzzle overlapping word entry", () => {
       });
     });
 
-    await act(async () => {
-      await Promise.all([api?.clearWords(), api?.setWord("DON-0", "DONUT")]);
-    });
+    const started = await overlap(() => [
+      api?.clearWords(),
+      api?.setWord("DON-0", "DONUT"),
+    ]);
+    expect(started).toEqual({ clears: 1, words: 0 });
 
     expect(api?.puzzle?.hints.find((slot) => slot.id === "DON-0")?.word).toBe(
       "DONUT"
@@ -360,12 +378,11 @@ describe("usePuzzle overlapping word entry", () => {
       });
     });
 
-    await act(async () => {
-      const typed = api?.setWord("DON-0", "DONUT");
-      const cleared = api?.clearWords();
-      await typed;
-      await cleared;
-    });
+    const started = await overlap(() => [
+      api?.setWord("DON-0", "DONUT"),
+      api?.clearWords(),
+    ]);
+    expect(started).toEqual({ clears: 0, words: 1 });
 
     expect(api?.puzzle?.hints.find((slot) => slot.id === "DON-0")?.word).toBe(
       null
@@ -376,9 +393,7 @@ describe("usePuzzle overlapping word entry", () => {
 
   it("keeps a word entered after a clear that never reaches Redis", async () => {
     clearAllWordsAction.mockImplementation(async () => {
-      await new Promise((resolve) => {
-        setTimeout(resolve, 10);
-      });
+      await writeGate;
       return { applied: false };
     });
     const container = document.createElement("div");
@@ -406,9 +421,11 @@ describe("usePuzzle overlapping word entry", () => {
       });
     });
 
-    await act(async () => {
-      await Promise.all([api?.clearWords(), api?.setWord("DON-0", "DONUT")]);
-    });
+    const started = await overlap(() => [
+      api?.clearWords(),
+      api?.setWord("DON-0", "DONUT"),
+    ]);
+    expect(started).toEqual({ clears: 1, words: 0 });
 
     expect(api?.puzzle?.hints.find((slot) => slot.id === "DON-0")?.word).toBe(
       "DONUT"
@@ -427,9 +444,7 @@ describe("usePuzzle overlapping word entry", () => {
     let calls = 0;
     setWordAction.mockImplementation(
       async (_date: unknown, slotId: string, word: string | null) => {
-        await new Promise((resolve) => {
-          setTimeout(resolve, 10);
-        });
+        await writeGate;
         calls += 1;
         if (calls === 2) {
           return { applied: false };
@@ -487,12 +502,11 @@ describe("usePuzzle overlapping word entry", () => {
       });
     });
 
-    await act(async () => {
-      await Promise.all([
-        api?.setWord("DON-0", "DONUT"),
-        api?.setWord("DOO-0", "DOOM"),
-      ]);
-    });
+    const started = await overlap(() => [
+      api?.setWord("DON-0", "DONUT"),
+      api?.setWord("DOO-0", "DOOM"),
+    ]);
+    expect(started).toEqual({ clears: 0, words: 1 });
 
     expect(calendarApi.current?.completedDates).not.toContain("2024-01-01");
     root.unmount();
